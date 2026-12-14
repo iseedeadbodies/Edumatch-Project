@@ -1,150 +1,141 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 
+	"github.com/edumatch/backend/internal/apperr"
+	"github.com/edumatch/backend/internal/httpx"
 	"github.com/edumatch/backend/internal/models"
-	"github.com/edumatch/backend/internal/repositories"
+	"github.com/edumatch/backend/internal/services"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/net/websocket"
 )
 
-type Client struct {
-	conn      *websocket.Conn
-	projectID string
-	userID    string
+type MessageStore interface {
+	Create(ctx context.Context, projectID, userID, content string) (*models.Message, error)
+	GetByProject(ctx context.Context, projectID string, limit int) ([]models.Message, error)
 }
 
-type Hub struct {
+type ParticipantChecker interface {
+	IsParticipant(ctx context.Context, projectID, userID string) (bool, error)
+}
+
+// hub хранит открытые WebSocket-соединения по проектам.
+type hub struct {
 	mu      sync.Mutex
-	clients map[string][]*Client
+	clients map[string]map[*websocket.Conn]bool
 }
 
-var hub = &Hub{
-	clients: make(map[string][]*Client),
-}
-
-func (h *Hub) add(c *Client) {
+func (h *hub) add(projectID string, c *websocket.Conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.clients[c.projectID] = append(h.clients[c.projectID], c)
-}
-
-func (h *Hub) remove(c *Client) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	list := h.clients[c.projectID]
-	newList := make([]*Client, 0, len(list))
-	for _, cl := range list {
-		if cl != c {
-			newList = append(newList, cl)
-		}
+	if h.clients[projectID] == nil {
+		h.clients[projectID] = map[*websocket.Conn]bool{}
 	}
-	h.clients[c.projectID] = newList
+	h.clients[projectID][c] = true
 }
 
-func (h *Hub) broadcast(projectID string, msg []byte) {
+func (h *hub) remove(projectID string, c *websocket.Conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for _, c := range h.clients[projectID] {
-		if err := websocket.Message.Send(c.conn, string(msg)); err != nil {
-			log.Printf("broadcast error: %v", err)
+	delete(h.clients[projectID], c)
+}
+
+func (h *hub) broadcast(projectID string, msg []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients[projectID] {
+		if err := websocket.Message.Send(c, string(msg)); err != nil {
+			log.Printf("чат: не удалось отправить сообщение: %v", err)
 		}
 	}
 }
 
 type ChatHandler struct {
-	messages  *repositories.MessageRepository
-	jwtSecret string
+	messages     MessageStore
+	participants ParticipantChecker
+	secret       string
+	historyLimit int
+	maxLength    int
+	hub          *hub
 }
 
-func NewChatHandler(messages *repositories.MessageRepository, jwtSecret string) *ChatHandler {
-	return &ChatHandler{messages: messages, jwtSecret: jwtSecret}
+func NewChatHandler(messages MessageStore, participants ParticipantChecker, secret string, historyLimit, maxLength int) *ChatHandler {
+	return &ChatHandler{messages: messages, participants: participants, secret: secret,
+		historyLimit: historyLimit, maxLength: maxLength, hub: &hub{clients: map[string]map[*websocket.Conn]bool{}}}
 }
 
-type incomingMessage struct {
-	Content string `json:"content"`
+func (h *ChatHandler) allowed(ctx context.Context, projectID string, claims *services.Claims) error {
+	if claims.Role == models.RoleAdmin {
+		return nil
+	}
+	ok, err := h.participants.IsParticipant(ctx, projectID, claims.UserID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return apperr.Forbidden("чат доступен только автору и участникам команды")
+	}
+	return nil
 }
 
-type outgoingMessage struct {
-	ID        string `json:"id"`
-	ProjectID string `json:"project_id"`
-	UserID    string `json:"user_id"`
-	Content   string `json:"content"`
-	CreatedAt string `json:"created_at"`
-}
-
-func (h *ChatHandler) HandleWS(c *gin.Context) {
+func (h *ChatHandler) History(c *gin.Context) {
 	projectID := c.Param("id")
-
-	tokenStr := c.Query("token")
-	if tokenStr == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "токен не передан"})
+	if err := h.allowed(c.Request.Context(), projectID, &services.Claims{UserID: httpx.UserID(c), Role: httpx.Role(c)}); err != nil {
+		httpx.Error(c, err)
 		return
 	}
-
-	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
-		return []byte(h.jwtSecret), nil
-	})
-	if err != nil || !token.Valid {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "невалидный токен"})
+	msgs, err := h.messages.GetByProject(c.Request.Context(), projectID, h.historyLimit)
+	if err != nil {
+		httpx.Error(c, err)
 		return
 	}
+	c.JSON(http.StatusOK, gin.H{"messages": msgs})
+}
 
-	claims := token.Claims.(jwt.MapClaims)
-	userID := claims["user_id"].(string)
-
-	websocket.Handler(func(ws *websocket.Conn) {
-		client := &Client{conn: ws, projectID: projectID, userID: userID}
-		hub.add(client)
-		defer hub.remove(client)
-
-		log.Printf("WS: пользователь %s подключился к проекту %s", userID, projectID)
-
+// WS — /ws/projects/:id?token=JWT (браузер не умеет передавать заголовок в WebSocket).
+func (h *ChatHandler) WS(c *gin.Context) {
+	projectID := c.Param("id")
+	claims, err := services.ParseToken(h.secret, c.Query("token"))
+	if err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	if err := h.allowed(c.Request.Context(), projectID, claims); err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	server := websocket.Server{Handler: func(ws *websocket.Conn) {
+		h.hub.add(projectID, ws)
+		defer h.hub.remove(projectID, ws)
 		for {
 			var raw string
 			if err := websocket.Message.Receive(ws, &raw); err != nil {
-				log.Printf("WS disconnect: %v", err)
-				break
+				return
 			}
-
-			var incoming incomingMessage
-			if err := json.Unmarshal([]byte(raw), &incoming); err != nil || incoming.Content == "" {
+			var in struct {
+				Content string `json:"content"`
+			}
+			if json.Unmarshal([]byte(raw), &in) != nil {
 				continue
 			}
-
-			msg, err := h.messages.Create(c.Request.Context(), projectID, userID, incoming.Content)
+			text := strings.TrimSpace(in.Content)
+			if text == "" || len([]rune(text)) > h.maxLength {
+				continue
+			}
+			msg, err := h.messages.Create(context.Background(), projectID, claims.UserID, text)
 			if err != nil {
-				log.Printf("WS save error: %v", err)
+				log.Printf("чат: не удалось сохранить сообщение: %v", err)
 				continue
 			}
-
-			out := outgoingMessage{
-				ID:        msg.ID,
-				ProjectID: msg.ProjectID,
-				UserID:    msg.UserID,
-				Content:   msg.Content,
-				CreatedAt: msg.CreatedAt.Format("2006-01-02T15:04:05Z"),
-			}
-			data, _ := json.Marshal(out)
-			hub.broadcast(projectID, data)
+			data, _ := json.Marshal(msg)
+			h.hub.broadcast(projectID, data)
 		}
-	}).ServeHTTP(c.Writer, c.Request)
-}
-
-func (h *ChatHandler) GetHistory(c *gin.Context) {
-	projectID := c.Param("id")
-	messages, err := h.messages.GetByProject(c.Request.Context(), projectID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "ошибка сервера"})
-		return
-	}
-	if messages == nil {
-		messages = []models.Message{}
-	}
-	c.JSON(http.StatusOK, gin.H{"messages": messages})
+	}}
+	server.ServeHTTP(c.Writer, c.Request)
 }

@@ -11,46 +11,37 @@ type MessageRepository struct {
 	db *pgxpool.Pool
 }
 
-func NewMessageRepository(db *pgxpool.Pool) *MessageRepository {
-	return &MessageRepository{db: db}
-}
+func NewMessageRepository(db *pgxpool.Pool) *MessageRepository { return &MessageRepository{db: db} }
 
 func (r *MessageRepository) Create(ctx context.Context, projectID, userID, content string) (*models.Message, error) {
-	query := `
-		INSERT INTO messages (project_id, user_id, content)
-		VALUES ($1, $2, $3)
-		RETURNING id, project_id, user_id, content, created_at
-	`
-	var m models.Message
-	err := r.db.QueryRow(ctx, query, projectID, userID, content).Scan(
-		&m.ID, &m.ProjectID, &m.UserID, &m.Content, &m.CreatedAt,
-	)
+	m := models.Message{ProjectID: projectID, UserID: userID, Content: content}
+	err := r.db.QueryRow(ctx, `WITH ins AS (
+			INSERT INTO messages (project_id, user_id, content) VALUES ($1, $2, $3) RETURNING id, created_at)
+		SELECT ins.id, ins.created_at, u.full_name FROM ins, users u WHERE u.id = $2`,
+		projectID, userID, content).Scan(&m.ID, &m.CreatedAt, &m.UserName)
 	if err != nil {
 		return nil, err
 	}
 	return &m, nil
 }
 
-func (r *MessageRepository) GetByProject(ctx context.Context, projectID string) ([]models.Message, error) {
-	query := `
-		SELECT id, project_id, user_id, content, created_at
-		FROM messages
-		WHERE project_id = $1
-		ORDER BY created_at ASC
-	`
-	rows, err := r.db.Query(ctx, query, projectID)
+func (r *MessageRepository) GetByProject(ctx context.Context, projectID string, limit int) ([]models.Message, error) {
+	rows, err := r.db.Query(ctx, `SELECT * FROM (
+			SELECT m.id, m.project_id, m.user_id, u.full_name, m.content, m.created_at
+			FROM messages m JOIN users u ON u.id = m.user_id
+			WHERE m.project_id = $1 ORDER BY m.created_at DESC LIMIT $2) t
+		ORDER BY created_at`, projectID, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
-	var messages []models.Message
+	var out []models.Message
 	for rows.Next() {
 		var m models.Message
-		if err := rows.Scan(&m.ID, &m.ProjectID, &m.UserID, &m.Content, &m.CreatedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.ProjectID, &m.UserID, &m.UserName, &m.Content, &m.CreatedAt); err != nil {
 			return nil, err
 		}
-		messages = append(messages, m)
+		out = append(out, m)
 	}
-	return messages, rows.Err()
+	return orEmpty(out), rows.Err()
 }

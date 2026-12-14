@@ -2,73 +2,177 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 
+	"github.com/edumatch/backend/internal/apperr"
+	"github.com/edumatch/backend/internal/httpx"
+	"github.com/edumatch/backend/internal/models"
 	"github.com/edumatch/backend/internal/repositories"
+	"github.com/edumatch/backend/internal/services"
 	"github.com/gin-gonic/gin"
 )
 
 type UserHandler struct {
-	users *repositories.UserRepository
+	users *services.UserService
 }
 
-func NewUserHandler(users *repositories.UserRepository) *UserHandler {
-	return &UserHandler{users: users}
-}
+func NewUserHandler(users *services.UserService) *UserHandler { return &UserHandler{users: users} }
 
-func (h *UserHandler) GetMe(c *gin.Context) {
-	userID := c.GetString("user_id")
-
-	user, err := h.users.GetByID(c.Request.Context(), userID)
+func (h *UserHandler) Me(c *gin.Context) {
+	u, err := h.users.Profile(c.Request.Context(), httpx.UserID(c), httpx.UserID(c), httpx.Role(c))
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "пользователь не найден"})
+		httpx.Error(c, err)
 		return
 	}
-
-	c.JSON(http.StatusOK, user)
+	c.JSON(http.StatusOK, u)
 }
 
-type updateProfileRequest struct {
-	FullName   string   `json:"full_name"`
-	University string   `json:"university"`
-	Course     int      `json:"course"`
-	AboutMe    string   `json:"about_me"`
-	Skills     []string `json:"skills"`
+func (h *UserHandler) Get(c *gin.Context) {
+	u, err := h.users.Profile(c.Request.Context(), c.Param("id"), httpx.UserID(c), httpx.Role(c))
+	if err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, u)
+}
+
+type profileRequest struct {
+	FullName     string `json:"full_name" binding:"required,min=2,max=100"`
+	University   string `json:"university" binding:"max=200"`
+	Course       int    `json:"course" binding:"min=0,max=6"`
+	AboutMe      string `json:"about_me" binding:"max=2000"`
+	GithubURL    string `json:"github_url" binding:"omitempty,url,max=300"`
+	PortfolioURL string `json:"portfolio_url" binding:"omitempty,url,max=300"`
+	HoursPerWeek int    `json:"hours_per_week" binding:"min=0,max=60"`
 }
 
 func (h *UserHandler) UpdateMe(c *gin.Context) {
-	userID := c.GetString("user_id")
-
-	var req updateProfileRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	var req profileRequest
+	if !httpx.BindJSON(c, &req) {
 		return
 	}
-
-	user, err := h.users.GetByID(c.Request.Context(), userID)
+	u, err := h.users.UpdateProfile(c.Request.Context(), httpx.UserID(c), services.ProfileInput(req))
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "пользователь не найден"})
+		httpx.Error(c, err)
 		return
 	}
-
-	user.FullName = req.FullName
-	user.University = req.University
-	user.Course = req.Course
-	user.AboutMe = req.AboutMe
-	user.Skills = req.Skills
-
-	if err := h.users.Update(c.Request.Context(), user); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "ошибка сервера"})
-		return
-	}
-
-	c.JSON(http.StatusOK, user)
+	c.JSON(http.StatusOK, u)
 }
-func (h *UserHandler) ListUsers(c *gin.Context) {
-	skills := c.Query("skills")
-	users, err := h.users.ListUsers(c.Request.Context(), skills)
+
+// List — поиск студентов: ?q=&skill=&min_level=&verified=true&role=
+func (h *UserHandler) List(c *gin.Context) {
+	f := repositories.UserFilter{
+		Query:        c.Query("q"),
+		Role:         c.Query("role"),
+		Skill:        c.Query("skill"),
+		MinLevel:     httpx.QueryInt(c, "min_level", 1, 1, 5),
+		VerifiedOnly: c.Query("verified") == "true",
+	}
+	if f.Role != "" && f.Role != models.RoleStudent && f.Role != models.RoleAuthor && f.Role != models.RoleAdmin {
+		httpx.Error(c, apperr.BadRequest("неизвестная роль"))
+		return
+	}
+	users, err := h.users.Search(c.Request.Context(), f)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "ошибка сервера"})
+		httpx.Error(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"users": users})
+}
+
+func (h *UserHandler) Skills(c *gin.Context) {
+	skills, err := h.users.SkillCatalog(c.Request.Context())
+	if err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"skills": skills})
+}
+
+type skillRequest struct {
+	Skill        string `json:"skill" binding:"required,max=50"`
+	Level        int    `json:"level" binding:"required,min=1,max=5"`
+	EvidenceType string `json:"evidence_type" binding:"omitempty,oneof=github portfolio certificate"`
+	EvidenceURL  string `json:"evidence_url" binding:"omitempty,url,max=300"`
+}
+
+func (h *UserHandler) SaveSkill(c *gin.Context) {
+	var req skillRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	if err := h.users.SaveSkill(c.Request.Context(), httpx.UserID(c), services.SkillInput(req)); err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	h.Me(c)
+}
+
+func (h *UserHandler) DeleteSkill(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("skillId"))
+	if err != nil {
+		httpx.Error(c, apperr.BadRequest("неверный идентификатор навыка"))
+		return
+	}
+	if err := h.users.DeleteSkill(c.Request.Context(), httpx.UserID(c), id); err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+type portfolioRequest struct {
+	Title       string `json:"title" binding:"required,max=150"`
+	URL         string `json:"url" binding:"omitempty,url,max=300"`
+	Description string `json:"description" binding:"max=2000"`
+}
+
+func (h *UserHandler) AddPortfolio(c *gin.Context) {
+	var req portfolioRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	item := &models.PortfolioItem{UserID: httpx.UserID(c), Title: req.Title, URL: req.URL, Description: req.Description}
+	if err := h.users.AddPortfolio(c.Request.Context(), item); err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, item)
+}
+
+func (h *UserHandler) UpdatePortfolio(c *gin.Context) {
+	var req portfolioRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	item := &models.PortfolioItem{ID: c.Param("itemId"), UserID: httpx.UserID(c), Title: req.Title, URL: req.URL, Description: req.Description}
+	if err := h.users.UpdatePortfolio(c.Request.Context(), item); err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
+func (h *UserHandler) DeletePortfolio(c *gin.Context) {
+	if err := h.users.DeletePortfolio(c.Request.Context(), httpx.UserID(c), c.Param("itemId")); err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+type notificationsRequest struct {
+	Enabled *bool `json:"enabled" binding:"required"`
+}
+
+func (h *UserHandler) SetNotifications(c *gin.Context) {
+	var req notificationsRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	if err := h.users.SetNotifications(c.Request.Context(), httpx.UserID(c), *req.Enabled); err != nil {
+		httpx.Error(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"notifications_enabled": *req.Enabled})
 }

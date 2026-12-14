@@ -1,55 +1,56 @@
-import { useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth } from './auth/AuthContext';
 import Navbar from './components/Navbar';
+import { Loader } from './components/ui';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Projects from './pages/Projects';
-import Profile from './pages/Profile';
-import Chat from './pages/Chat';
-import Dashboard from './pages/Dashboard';
+import ProjectForm from './pages/ProjectForm';
 import ProjectDetail from './pages/ProjectDetail';
-import Teammates from './pages/Teammates';
+import Profile from './pages/Profile';
+import UserProfile from './pages/UserProfile';
+import Students from './pages/Students';
+import Chat from './pages/Chat';
+import Admin from './pages/Admin';
 import NotFound from './pages/NotFound';
 
-function parseUserId(token) {
-  if (!token) return null;
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    return payload.user_id;
-  } catch {
-    return null;
-  }
+function Private({ children, roles }) {
+  const { token, user, loading } = useAuth();
+  if (!token) return <Navigate to="/login" replace />;
+  if (loading || !user) return <Loader />;
+  if (roles && !roles.includes(user.role)) return <Navigate to="/projects" replace />;
+  return children;
+}
+
+function AppRoutes() {
+  const { token } = useAuth();
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to={token ? '/projects' : '/login'} replace />} />
+      <Route path="/login" element={token ? <Navigate to="/projects" replace /> : <Login />} />
+      <Route path="/register" element={token ? <Navigate to="/projects" replace /> : <Register />} />
+      <Route path="/projects" element={<Private><Projects /></Private>} />
+      <Route path="/projects/new" element={<Private roles={['author', 'admin']}><ProjectForm /></Private>} />
+      <Route path="/projects/:id" element={<Private><ProjectDetail /></Private>} />
+      <Route path="/projects/:id/edit" element={<Private roles={['author', 'admin']}><ProjectForm /></Private>} />
+      <Route path="/projects/:id/chat" element={<Private><Chat /></Private>} />
+      <Route path="/profile" element={<Private><Profile /></Private>} />
+      <Route path="/users/:id" element={<Private><UserProfile /></Private>} />
+      <Route path="/students" element={<Private><Students /></Private>} />
+      <Route path="/admin" element={<Private roles={['admin']}><Admin /></Private>} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
 }
 
 function App() {
-  const [token, setToken] = useState(localStorage.getItem('token'));
-  const userId = parseUserId(token);
-
-  const handleLogin = (newToken) => {
-    localStorage.setItem('token', newToken);
-    setToken(newToken);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    setToken(null);
-  };
-
   return (
-    <BrowserRouter>
-      <Navbar onLogout={handleLogout} token={token} />
-      <Routes>
-        <Route path="/login" element={<Login onLogin={handleLogin} />} />
-        <Route path="/register" element={<Register onLogin={handleLogin} />} />
-        <Route path="/projects" element={token ? <Projects userId={userId} /> : <Navigate to="/login" />} />
-        <Route path="/projects/:id" element={token ? <ProjectDetail userId={userId} /> : <Navigate to="/login" />} />
-        <Route path="/projects/:id/chat" element={token ? <Chat /> : <Navigate to="/login" />} />
-        <Route path="/profile" element={token ? <Profile userId={userId} /> : <Navigate to="/login" />} />
-        <Route path="/dashboard" element={token ? <Dashboard userId={userId} /> : <Navigate to="/login" />} />
-        <Route path="/teammates" element={token ? <Teammates /> : <Navigate to="/login" />} />
-        <Route path="*" element={token ? <NotFound /> : <Navigate to="/login" />} />
-      </Routes>
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <Navbar />
+        <AppRoutes />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

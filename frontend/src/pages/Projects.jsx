@@ -1,245 +1,110 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import api from '../api/axios';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import api, { errorMessage } from '../api/axios';
+import { useAuth } from '../auth/AuthContext';
+import { ErrorBox, Loader, StatusBadge } from '../components/ui';
+import { formatDate, PROJECT_STATUS } from '../lib/labels';
 
-function Projects({ userId }) {
-  const navigate = useNavigate();
-  const [projects, setProjects] = useState([]);
-  const [search, setSearch] = useState('');
-  const [stack, setStack] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [editingProject, setEditingProject] = useState(null);
-  const [error, setError] = useState('');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [techStack, setTechStack] = useState('');
-  const [deadline, setDeadline] = useState('');
-
-  const fetchProjects = async () => {
-    try {
-      const res = await api.get('/projects', { params: { search, stack } });
-      setProjects(res.data.projects || []);
-    } catch {
-      setError('Ошибка загрузки проектов');
-    }
-  };
-
-  useEffect(() => { fetchProjects(); }, []);
-
-  const handleSearch = (e) => { e.preventDefault(); fetchProjects(); };
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    try {
-      await api.post('/projects', {
-        title, description,
-        tech_stack: techStack.split(',').map(s => s.trim()).filter(Boolean),
-        deadline: deadline || null,
-      });
-      setShowForm(false);
-      setTitle(''); setDescription(''); setTechStack(''); setDeadline('');
-      fetchProjects();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Ошибка создания');
-    }
-  };
-
-  const handleEdit = (p) => {
-    setEditingProject(p);
-    setTitle(p.title);
-    setDescription(p.description || '');
-    setTechStack(p.tech_stack?.join(', ') || '');
-    setDeadline(p.deadline ? p.deadline.split('T')[0] : '');
-    setShowForm(false);
-  };
-
-  const handleUpdate = async (e) => {
-    e.preventDefault();
-    try {
-      await api.put(`/projects/${editingProject.id}`, {
-        title, description,
-        tech_stack: techStack.split(',').map(s => s.trim()).filter(Boolean),
-        deadline: deadline || null,
-      });
-      setEditingProject(null);
-      setTitle(''); setDescription(''); setTechStack(''); setDeadline('');
-      fetchProjects();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Ошибка обновления');
-    }
-  };
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Удалить проект?')) return;
-    try {
-      await api.delete(`/projects/${id}`);
-      fetchProjects();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Ошибка удаления');
-    }
-  };
-
-  const handleApply = async (id) => {
-    try {
-      await api.post(`/projects/${id}/apply`);
-      alert('Заявка отправлена!');
-    } catch (err) {
-      alert(err.response?.data?.error || 'Ошибка');
-    }
-  };
-
-  const inputStyle = {
-    width: '100%', padding: '12px 16px', border: '2px solid #E2E8F0',
-    borderRadius: '10px', fontSize: '14px', outline: 'none', background: '#F8FAFC',
-  };
-
-  const formContent = (onSubmit, submitLabel) => (
-    <form onSubmit={onSubmit}>
-      <div style={{ display: 'grid', gap: '14px' }}>
-        <input placeholder="Название проекта *" value={title} onChange={e => setTitle(e.target.value)}
-          style={inputStyle}
-          onFocus={e => { e.target.style.border = '2px solid #028090'; e.target.style.background = 'white'; }}
-          onBlur={e => { e.target.style.border = '2px solid #E2E8F0'; e.target.style.background = '#F8FAFC'; }} required />
-        <textarea placeholder="Описание проекта" value={description} onChange={e => setDescription(e.target.value)}
-          style={{ ...inputStyle, height: '100px', resize: 'vertical' }}
-          onFocus={e => { e.target.style.border = '2px solid #028090'; e.target.style.background = 'white'; }}
-          onBlur={e => { e.target.style.border = '2px solid #E2E8F0'; e.target.style.background = '#F8FAFC'; }} />
-        <input placeholder="Стек технологий (React, Go, PostgreSQL)" value={techStack} onChange={e => setTechStack(e.target.value)}
-          style={inputStyle}
-          onFocus={e => { e.target.style.border = '2px solid #028090'; e.target.style.background = 'white'; }}
-          onBlur={e => { e.target.style.border = '2px solid #E2E8F0'; e.target.style.background = '#F8FAFC'; }} />
-        <input type="date" value={deadline} onChange={e => setDeadline(e.target.value)}
-          style={inputStyle}
-          onFocus={e => { e.target.style.border = '2px solid #028090'; e.target.style.background = 'white'; }}
-          onBlur={e => { e.target.style.border = '2px solid #E2E8F0'; e.target.style.background = '#F8FAFC'; }} />
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button type="submit" style={{ flex: 1, padding: '13px', background: 'linear-gradient(135deg, #028090, #02C39A)', color: 'white', border: 'none', borderRadius: '10px', fontSize: '15px', fontWeight: '700', cursor: 'pointer', boxShadow: '0 4px 15px rgba(2,128,144,0.3)' }}>
-            {submitLabel}
-          </button>
-          <button type="button" onClick={() => { setShowForm(false); setEditingProject(null); setTitle(''); setDescription(''); setTechStack(''); setDeadline(''); }}
-            style={{ padding: '13px 20px', background: '#F1F5F9', color: '#64748B', border: 'none', borderRadius: '10px', fontSize: '15px', fontWeight: '600', cursor: 'pointer' }}>
-            Отмена
-          </button>
-        </div>
+function ProjectCard({ p }) {
+  const skills = [...new Set(p.roles.flatMap((r) => r.requirements.map((q) => q.skill)))];
+  const open = p.roles.reduce((n, r) => n + Math.max(0, r.slots - r.filled), 0);
+  return (
+    <Link to={`/projects/${p.id}`} className="card card-link">
+      <div className="spread"><StatusBadge status={p.status} /><span className="muted small">до {formatDate(p.deadline)}</span></div>
+      <h3 style={{ margin: '10px 0 6px' }}>{p.title}</h3>
+      <p className="muted" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.description || 'Без описания'}</p>
+      <div className="row mt">{skills.slice(0, 6).map((s) => <span key={s} className="chip">{s}</span>)}</div>
+      <div className="spread mt small muted">
+        <span>Автор: {p.owner_name}</span>
+        <span>Ролей: {p.roles.length}{p.status === 'recruiting' ? ` · свободно мест: ${open}` : ''}</span>
       </div>
-    </form>
+    </Link>
   );
+}
+
+function Projects() {
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [data, setData] = useState(null);
+  const [skills, setSkills] = useState([]);
+  const [error, setError] = useState('');
+  const [q, setQ] = useState(params.get('q') || '');
+
+  const filters = Object.fromEntries(params.entries());
+  const page = Number(filters.page || 1);
+
+  useEffect(() => {
+    api.get('/skills').then((r) => setSkills(r.data.skills)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    api.get('/projects', { params: filters })
+      .then((r) => { setData(r.data); setError(''); })
+      .catch((e) => setError(errorMessage(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
+  const setFilter = (key, value) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value); else next.delete(key);
+    if (key !== 'page') next.delete('page');
+    setParams(next);
+  };
+
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
 
   return (
-    <div style={{ maxWidth: '960px', margin: '0 auto', padding: '40px 20px', minHeight: 'calc(100vh - 64px)', background: '#EEF2F7' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
+    <div className="container">
+      <div className="page-head">
         <div>
-          <h1 style={{ fontSize: '36px', fontWeight: '800', color: '#013E3F', marginBottom: '4px', letterSpacing: '-1px' }}>Проекты</h1>
-          <p style={{ color: '#64748B', fontSize: '16px' }}>Найди команду или создай свой проект</p>
+          <h1>Проекты</h1>
+          <p>Найдите проект по навыкам или соберите свою команду</p>
         </div>
-        <button onClick={() => { setShowForm(!showForm); setEditingProject(null); setTitle(''); setDescription(''); setTechStack(''); setDeadline(''); }}
-          style={{ background: showForm ? '#64748B' : 'linear-gradient(135deg, #028090, #02C39A)', color: 'white', border: 'none', padding: '13px 28px', borderRadius: '12px', fontWeight: '700', fontSize: '15px', cursor: 'pointer', boxShadow: showForm ? 'none' : '0 4px 20px rgba(2,128,144,0.4)' }}>
-          {showForm ? '✕ Отмена' : '+ Создать проект'}
-        </button>
+        {(user.role === 'author' || user.role === 'admin') && <Link to="/projects/new" className="btn">+ Новый проект</Link>}
       </div>
 
-      {error && <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#DC2626', padding: '14px 16px', borderRadius: '12px', marginBottom: '20px', fontSize: '14px' }}>⚠️ {error}</div>}
+      <div className="card" style={{ marginBottom: 20 }}>
+        <form className="form-row" onSubmit={(e) => { e.preventDefault(); setFilter('q', q.trim()); }}>
+          <label>Поиск
+            <input placeholder="Название или описание" value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setFilter('q', q.trim())} />
+          </label>
+          <label>Статус
+            <select value={filters.status || ''} onChange={(e) => setFilter('status', e.target.value)}>
+              <option value="">Все</option>
+              {Object.entries(PROJECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            </select>
+          </label>
+          <label>Навык
+            <select value={filters.skill || ''} onChange={(e) => setFilter('skill', e.target.value)}>
+              <option value="">Любой</option>
+              {skills.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+            </select>
+          </label>
+          <label>Показать
+            <select value={filters.mine || ''} onChange={(e) => setFilter('mine', e.target.value)}>
+              <option value="">Все проекты</option>
+              <option value="member">Где я участвую</option>
+              {user.role !== 'student' && <option value="owner">Мои проекты</option>}
+            </select>
+          </label>
+        </form>
+      </div>
 
-      <form onSubmit={handleSearch} style={{ display: 'flex', gap: '12px', marginBottom: '28px' }}>
-        <input placeholder="🔍  Поиск по названию..." value={search} onChange={e => setSearch(e.target.value)}
-          style={{ flex: 1, padding: '13px 16px', border: '2px solid #E2E8F0', borderRadius: '12px', fontSize: '14px', outline: 'none', background: 'white' }}
-          onFocus={e => { e.target.style.border = '2px solid #028090'; e.target.style.boxShadow = '0 0 0 4px rgba(2,128,144,0.1)'; }}
-          onBlur={e => { e.target.style.border = '2px solid #E2E8F0'; e.target.style.boxShadow = 'none'; }} />
-        <input placeholder="Стек (React, Go...)" value={stack} onChange={e => setStack(e.target.value)}
-          style={{ flex: 1, padding: '13px 16px', border: '2px solid #E2E8F0', borderRadius: '12px', fontSize: '14px', outline: 'none', background: 'white' }}
-          onFocus={e => { e.target.style.border = '2px solid #028090'; e.target.style.boxShadow = '0 0 0 4px rgba(2,128,144,0.1)'; }}
-          onBlur={e => { e.target.style.border = '2px solid #E2E8F0'; e.target.style.boxShadow = 'none'; }} />
-        <button type="submit" style={{ padding: '13px 28px', background: '#013E3F', color: 'white', border: 'none', borderRadius: '12px', fontWeight: '600', fontSize: '14px', cursor: 'pointer' }}>
-          Найти
-        </button>
-      </form>
-
-      {showForm && (
-        <div style={{ background: 'white', borderRadius: '20px', padding: '32px', marginBottom: '28px', boxShadow: '0 8px 32px rgba(0,0,0,0.08)', border: '2px solid #E0F7F5' }}>
-          <h3 style={{ fontSize: '20px', fontWeight: '700', color: '#013E3F', marginBottom: '24px' }}>✨ Новый проект</h3>
-          {formContent(handleCreate, 'Создать проект')}
-        </div>
-      )}
-
-      {editingProject && (
-        <div style={{ background: 'white', borderRadius: '20px', padding: '32px', marginBottom: '28px', boxShadow: '0 8px 32px rgba(0,0,0,0.08)', border: '2px solid #028090' }}>
-          <h3 style={{ fontSize: '20px', fontWeight: '700', color: '#013E3F', marginBottom: '24px' }}>✏️ Редактировать проект</h3>
-          {formContent(handleUpdate, 'Сохранить изменения')}
-        </div>
-      )}
-
-      {projects.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '80px 20px', background: 'white', borderRadius: '20px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: '64px', marginBottom: '20px' }}>🚀</div>
-          <h3 style={{ color: '#013E3F', fontSize: '22px', fontWeight: '700', marginBottom: '8px' }}>Проектов пока нет</h3>
-          <p style={{ color: '#64748B', fontSize: '16px' }}>Создай первый проект и найди тиммейтов!</p>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: '20px' }}>
-          {projects.map((p) => {
-            const isOwner = p.owner_id === userId;
-            return (
-              <div key={p.id} style={{ background: 'white', borderRadius: '20px', padding: '28px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)', border: isOwner ? '2px solid #02C39A' : '2px solid transparent', transition: 'all 0.2s' }}
-                onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 12px 40px rgba(0,0,0,0.12)'; e.currentTarget.style.transform = 'translateY(-3px)'; }}
-                onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.06)'; e.currentTarget.style.transform = 'translateY(0)'; }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                  <h3 style={{ fontSize: '20px', fontWeight: '700', color: '#013E3F', cursor: 'pointer' }} onClick={() => navigate(`/projects/${p.id}`)}>
-                    {p.title}
-                  </h3>
-                  {isOwner && (
-                    <span style={{ background: 'linear-gradient(135deg, #028090, #02C39A)', color: 'white', padding: '4px 12px', borderRadius: '20px', fontSize: '11px', fontWeight: '700', letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>
-                      МОЙ ПРОЕКТ
-                    </span>
-                  )}
-                </div>
-                {p.description && <p style={{ color: '#64748B', fontSize: '15px', marginBottom: '16px', lineHeight: '1.6' }}>{p.description}</p>}
-                {p.tech_stack?.length > 0 && (
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
-                    {p.tech_stack.map(t => (
-                      <span key={t} style={{ background: '#E0F7F5', color: '#028090', padding: '5px 14px', borderRadius: '20px', fontSize: '13px', fontWeight: '600' }}>{t}</span>
-                    ))}
-                  </div>
-                )}
-                {p.deadline && (
-                  <p style={{ fontSize: '13px', color: '#94A3B8', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    📅 Дедлайн: {new Date(p.deadline).toLocaleDateString('ru-RU')}
-                  </p>
-                )}
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <button onClick={() => navigate(`/projects/${p.id}`)}
-                    style={{ padding: '9px 18px', background: '#F8FAFC', color: '#013E3F', border: '1px solid #E2E8F0', borderRadius: '10px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
-                    👁 Подробнее
-                  </button>
-                  <button onClick={() => navigate(`/projects/${p.id}/chat`)}
-                    style={{ padding: '9px 18px', background: '#013E3F', color: 'white', border: 'none', borderRadius: '10px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
-                    💬 Чат
-                  </button>
-                  {isOwner ? (
-                    <>
-                      <button onClick={() => handleEdit(p)}
-                        style={{ padding: '9px 18px', background: '#EFF6FF', color: '#2563EB', border: '1px solid #BFDBFE', borderRadius: '10px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
-                        ✏️ Редактировать
-                      </button>
-                      <button onClick={() => handleDelete(p.id)}
-                        style={{ padding: '9px 18px', background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', borderRadius: '10px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
-                        🗑️ Удалить
-                      </button>
-                    </>
-                  ) : (
-                    <button onClick={() => handleApply(p.id)}
-                      style={{ padding: '9px 18px', background: 'linear-gradient(135deg, #028090, #02C39A)', color: 'white', border: 'none', borderRadius: '10px', fontSize: '13px', fontWeight: '600', cursor: 'pointer', boxShadow: '0 4px 12px rgba(2,128,144,0.3)' }}>
-                      Откликнуться
-                    </button>
-                  )}
-                  <button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/projects/${p.id}`); alert('Ссылка скопирована!'); }}
-                    style={{ padding: '9px 18px', background: '#F1F5F9', color: '#64748B', border: '1px solid #E2E8F0', borderRadius: '10px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
-                    🔗
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      <ErrorBox error={error} />
+      {!data && !error && <Loader />}
+      {data && data.projects.length === 0 && <div className="card empty">Проектов по этим условиям нет</div>}
+      {data && data.projects.length > 0 && (
+        <>
+          <p className="muted" style={{ marginBottom: 12 }}>Найдено: {data.total}</p>
+          <div className="grid">{data.projects.map((p) => <ProjectCard key={p.id} p={p} />)}</div>
+          {pages > 1 && (
+            <div className="row mt" style={{ justifyContent: 'center' }}>
+              <button className="btn btn-secondary btn-sm" disabled={page <= 1} onClick={() => setFilter('page', String(page - 1))}>←</button>
+              <span className="muted">{page} из {pages}</span>
+              <button className="btn btn-secondary btn-sm" disabled={page >= pages} onClick={() => setFilter('page', String(page + 1))}>→</button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

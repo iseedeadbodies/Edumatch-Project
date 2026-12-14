@@ -1,102 +1,68 @@
-import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import api from '../api/axios';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import api, { errorMessage } from '../api/axios';
+import { useAuth } from '../auth/AuthContext';
+import { ErrorBox } from '../components/ui';
+import { formatDateTime } from '../lib/labels';
+
+function wsUrl(projectId, token) {
+  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  const base = import.meta.env.VITE_WS_URL || `${proto}://${window.location.host}`;
+  return `${base}/ws/projects/${projectId}?token=${encodeURIComponent(token)}`;
+}
 
 function Chat() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const { user, token } = useAuth();
   const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState('');
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
   const [connected, setConnected] = useState(false);
-  const [project, setProject] = useState(null);
-  const wsRef = useRef(null);
-  const bottomRef = useRef(null);
+  const ws = useRef(null);
+  const bottom = useRef(null);
 
   useEffect(() => {
-    api.get(`/projects/${id}`).then(res => setProject(res.data)).catch(() => {});
-    api.get(`/projects/${id}/messages`).then(res => {
-      setMessages(res.data.messages || []);
-    });
+    api.get(`/projects/${id}/messages`).then((r) => setMessages(r.data.messages)).catch((e) => setError(errorMessage(e)));
+    const socket = new WebSocket(wsUrl(id, token));
+    socket.onopen = () => setConnected(true);
+    socket.onclose = () => setConnected(false);
+    socket.onmessage = (e) => setMessages((prev) => [...prev, JSON.parse(e.data)]);
+    ws.current = socket;
+    return () => socket.close();
+  }, [id, token]);
 
-    const token = localStorage.getItem('token');
-    const wsUrl = process.env.NODE_ENV === 'production'
-      ? `wss://edumatch-project.onrender.com/ws/projects/${id}?token=${token}`
-      : `ws://localhost:8080/ws/projects/${id}?token=${token}`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
-    ws.onopen = () => setConnected(true);
-    ws.onmessage = (e) => {
-      const msg = JSON.parse(e.data);
-      setMessages(prev => [...prev, msg]);
-    };
-    ws.onclose = () => setConnected(false);
-    return () => ws.close();
-  }, [id]);
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
-  const sendMessage = (e) => {
+  const send = (e) => {
     e.preventDefault();
-    if (!input.trim() || !wsRef.current) return;
-    wsRef.current.send(JSON.stringify({ content: input }));
-    setInput('');
+    if (!text.trim() || !connected) return;
+    ws.current.send(JSON.stringify({ content: text.trim() }));
+    setText('');
   };
 
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto', padding: '32px 20px', minHeight: 'calc(100vh - 64px)', background: '#EEF2F7' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '24px' }}>
-        <button onClick={() => navigate(-1)} style={{ background: 'white', border: '2px solid #E2E8F0', borderRadius: '10px', padding: '9px 16px', cursor: 'pointer', fontSize: '14px', color: '#64748B', fontWeight: '600' }}>
-          ← Назад
-        </button>
-        <div>
-          <h1 style={{ fontSize: '22px', fontWeight: '800', color: '#013E3F' }}>
-            {project?.title || 'Чат проекта'}
-          </h1>
-          <p style={{ fontSize: '13px', color: '#64748B' }}>Общайтесь с командой в реальном времени</p>
-        </div>
-        <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '600', color: connected ? '#16A34A' : '#DC2626', background: connected ? '#F0FDF4' : '#FEF2F2', padding: '6px 14px', borderRadius: '20px', border: `1px solid ${connected ? '#BBF7D0' : '#FECACA'}` }}>
-          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: connected ? '#16A34A' : '#DC2626', display: 'inline-block', animation: connected ? 'pulse 2s infinite' : 'none' }} />
-          {connected ? 'Онлайн' : 'Офлайн'}
-        </span>
+    <div className="container" style={{ maxWidth: 800 }}>
+      <div className="page-head">
+        <h1>Чат команды</h1>
+        <div className="row"><span className={connected ? 'badge badge-success' : 'badge'}>{connected ? 'онлайн' : 'нет соединения'}</span><Link to={`/projects/${id}`}>← к проекту</Link></div>
       </div>
-
-      <div style={{ background: 'white', borderRadius: '20px', height: '460px', overflowY: 'auto', padding: '24px', marginBottom: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
-        {messages.length === 0 ? (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#94A3B8' }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>💬</div>
-            <h3 style={{ fontSize: '18px', fontWeight: '600', color: '#64748B', marginBottom: '8px' }}>Начните общение</h3>
-            <p style={{ fontSize: '14px' }}>Напишите первое сообщение команде!</p>
-          </div>
-        ) : (
-          messages.map((m, i) => (
-            <div key={m.id} style={{ marginBottom: '20px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-                <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: `hsl(${parseInt(m.user_id.slice(0,8), 16) % 360}, 60%, 45%)`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '13px', fontWeight: '700', flexShrink: 0 }}>
-                  {m.user_id.slice(0, 2).toUpperCase()}
-                </div>
-                <span style={{ fontSize: '12px', color: '#94A3B8', fontWeight: '500' }}>
-                  {new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
-                </span>
-              </div>
-              <div style={{ marginLeft: '42px', background: '#F8FAFC', padding: '12px 16px', borderRadius: '4px 16px 16px 16px', fontSize: '15px', color: '#1E293B', lineHeight: '1.6', border: '1px solid #F1F5F9', maxWidth: '85%' }}>
-                {m.content}
-              </div>
+      <ErrorBox error={error} />
+      <div className="card" style={{ height: '60vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {messages.length === 0 && <div className="empty">Сообщений пока нет</div>}
+        {messages.map((m) => {
+          const mine = m.user_id === user.id;
+          return (
+            <div key={m.id} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '80%' }}>
+              <div className="muted small">{mine ? 'Вы' : m.user_name} · {formatDateTime(m.created_at)}</div>
+              <div style={{ background: mine ? '#ccfbf1' : '#f1f5f9', padding: '8px 12px', borderRadius: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.content}</div>
             </div>
-          ))
-        )}
-        <div ref={bottomRef} />
+          );
+        })}
+        <div ref={bottom} />
       </div>
-
-      <form onSubmit={sendMessage} style={{ display: 'flex', gap: '12px' }}>
-        <input value={input} onChange={e => setInput(e.target.value)} placeholder="Написать сообщение..."
-          style={{ flex: 1, padding: '14px 18px', border: '2px solid #E2E8F0', borderRadius: '14px', fontSize: '15px', outline: 'none', background: 'white' }}
-          onFocus={e => { e.target.style.border = '2px solid #028090'; e.target.style.boxShadow = '0 0 0 4px rgba(2,128,144,0.1)'; }}
-          onBlur={e => { e.target.style.border = '2px solid #E2E8F0'; e.target.style.boxShadow = 'none'; }} />
-        <button type="submit" style={{ padding: '14px 28px', background: 'linear-gradient(135deg, #028090, #02C39A)', color: 'white', border: 'none', borderRadius: '14px', fontWeight: '700', fontSize: '15px', cursor: 'pointer', boxShadow: '0 4px 20px rgba(2,128,144,0.4)', whiteSpace: 'nowrap' }}>
-          Отправить →
-        </button>
+      <form className="row mt" onSubmit={send}>
+        <input style={{ flex: 1 }} value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} placeholder="Сообщение…" />
+        <button className="btn" disabled={!connected}>Отправить</button>
       </form>
     </div>
   );

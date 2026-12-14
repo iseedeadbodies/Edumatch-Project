@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api/axios';
 import { useAuth } from '../auth/AuthContext';
 import ProfileView from '../components/ProfileView';
+import TelegramCard from '../components/TelegramCard';
 import { ErrorBox, Loader, SkillChip, SuccessBox } from '../components/ui';
 import { EVIDENCE_LABELS } from '../lib/labels';
 
@@ -165,6 +166,7 @@ function Profile() {
           {editing ? <ProfileForm user={user} onSaved={saved} /> : <ProfileView user={user} />}
         </div>
         <div className="stack">
+          <TelegramCard user={user} onChanged={saved} />
           {user.role === 'student' && <SkillsEditor user={user} onSaved={saved} />}
           {user.role === 'student' && <PortfolioEditor user={user} onSaved={saved} />}
           <div className="card"><h3>Email</h3><p className="muted">{user.email}</p></div>

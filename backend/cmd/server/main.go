@@ -1,93 +1,124 @@
+// Точка входа API EduMatch: собирает зависимости (repositories → services → handlers)
+// и регистрирует маршруты.
 package main
 
 import (
 	"context"
 	"log"
 	"net/http"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/edumatch/backend/internal/config"
+	"github.com/edumatch/backend/internal/db"
 	"github.com/edumatch/backend/internal/handlers"
+	"github.com/edumatch/backend/internal/httpx"
 	"github.com/edumatch/backend/internal/middleware"
+	"github.com/edumatch/backend/internal/models"
 	"github.com/edumatch/backend/internal/repositories"
 	"github.com/edumatch/backend/internal/services"
+	"github.com/edumatch/backend/migrations"
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+const shutdownTimeout = 10 * time.Second
 
 func main() {
 	cfg := config.Load()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	db, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("Не удалось подключиться к PostgreSQL: %v", err)
+		log.Fatal(err)
 	}
-	defer db.Close()
-
-	if err := db.Ping(context.Background()); err != nil {
-		log.Fatalf("PostgreSQL не отвечает: %v", err)
+	defer pool.Close()
+	if cfg.MigrateOnStart {
+		if err := db.Migrate(ctx, pool, migrations.FS); err != nil {
+			log.Fatalf("миграции: %v", err)
+		}
 	}
-	log.Println("PostgreSQL подключён")
 
-	userRepo := repositories.NewUserRepository(db)
-	projectRepo := repositories.NewProjectRepository(db)
-	appRepo := repositories.NewApplicationRepository(db)
-	messageRepo := repositories.NewMessageRepository(db)
+	// слой данных
+	userRepo := repositories.NewUserRepository(pool)
+	projectRepo := repositories.NewProjectRepository(pool)
+	teamRepo := repositories.NewTeamRepository(pool)
+	messageRepo := repositories.NewMessageRepository(pool)
 
-	authSvc := services.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTTTLHours)
-	projectSvc := services.NewProjectService(projectRepo)
+	// бизнес-логика
+	authSvc := services.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTTTL)
+	userSvc := services.NewUserService(userRepo, userRepo, userRepo, cfg.Matching.MaxLevel, cfg.Limits.UsersListLimit)
+	projectSvc := services.NewProjectService(projectRepo, userRepo, teamRepo, cfg.Matching.MaxLevel)
 
-	authHandler := handlers.NewAuthHandler(authSvc)
-	projectHandler := handlers.NewProjectHandler(projectSvc)
-	userHandler := handlers.NewUserHandler(userRepo)
-	appHandler := handlers.NewApplicationHandler(appRepo, projectRepo, userRepo)
-	chatHandler := handlers.NewChatHandler(messageRepo, cfg.JWTSecret)
+	// HTTP
+	authH := handlers.NewAuthHandler(authSvc)
+	userH := handlers.NewUserHandler(userSvc)
+	adminH := handlers.NewAdminHandler(userSvc)
+	projectH := handlers.NewProjectHandler(projectSvc, cfg.Limits.ProjectsPageSize)
+	chatH := handlers.NewChatHandler(messageRepo, teamRepo, cfg.JWTSecret, cfg.Limits.ChatHistoryLimit, cfg.Limits.ChatMaxLength)
 
+	httpx.UseJSONFieldNames()
 	router := gin.Default()
-
-	router.Use(func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", "*")
-		c.Header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Content-Type,Authorization")
-		if c.Request.Method == http.MethodOptions {
-			c.AbortWithStatus(http.StatusNoContent)
+	router.Use(middleware.CORS(cfg.AllowedOrigins), middleware.UUIDParams("skillId"))
+	router.GET("/health", func(c *gin.Context) {
+		if err := pool.Ping(c.Request.Context()); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "db unavailable"})
 			return
 		}
-		c.Next()
-	})
-
-	router.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+	router.GET("/ws/projects/:id", chatH.WS)
 
 	api := router.Group("/api/v1")
-	api.POST("/auth/register", authHandler.Register)
-	api.POST("/auth/login", authHandler.Login)
+	api.POST("/auth/register", authH.Register)
+	api.POST("/auth/login", authH.Login)
 
-	protected := api.Group("/")
-	protected.Use(middleware.AuthRequired(cfg.JWTSecret))
-	{
-		protected.GET("/users/me", userHandler.GetMe)
-		protected.PUT("/users/me", userHandler.UpdateMe)
-		protected.GET("/users", userHandler.ListUsers)
-		protected.GET("/projects", projectHandler.List)
-		protected.POST("/projects", projectHandler.Create)
-		protected.GET("/projects/:id", projectHandler.Get)
-		protected.PUT("/projects/:id", projectHandler.Update)
-		protected.DELETE("/projects/:id", projectHandler.Delete)
-		protected.POST("/projects/:id/apply", appHandler.Apply)
-		protected.DELETE("/projects/:id/leave", appHandler.Leave)
-		protected.GET("/projects/:id/applications", appHandler.GetProjectApplications)
-		protected.GET("/projects/:id/members", appHandler.GetMembers)
-		protected.GET("/projects/:id/messages", chatHandler.GetHistory)
-		protected.GET("/applications/me", appHandler.GetMyApplications)
-		protected.PUT("/applications/:appId/accept", appHandler.Accept)
-		protected.PUT("/applications/:appId/reject", appHandler.Reject)
-	}
+	authed := api.Group("", middleware.AuthRequired(cfg.JWTSecret))
+	authorOrAdmin := middleware.RequireRole(models.RoleAuthor, models.RoleAdmin)
+	studentOnly := middleware.RequireRole(models.RoleStudent)
+	adminOnly := middleware.RequireRole(models.RoleAdmin)
 
-	router.GET("/ws/projects/:id", chatHandler.HandleWS)
+	authed.GET("/users/me", userH.Me)
+	authed.PUT("/users/me", userH.UpdateMe)
+	authed.PUT("/users/me/notifications", userH.SetNotifications)
+	authed.PUT("/users/me/skills", studentOnly, userH.SaveSkill)
+	authed.DELETE("/users/me/skills/:skillId", studentOnly, userH.DeleteSkill)
+	authed.POST("/users/me/portfolio", studentOnly, userH.AddPortfolio)
+	authed.PUT("/users/me/portfolio/:itemId", studentOnly, userH.UpdatePortfolio)
+	authed.DELETE("/users/me/portfolio/:itemId", studentOnly, userH.DeletePortfolio)
+	authed.GET("/users", userH.List)
+	authed.GET("/users/:id", userH.Get)
+	authed.GET("/skills", userH.Skills)
 
-	log.Printf("Сервер запущен на порту %s", cfg.Port)
-	if err := router.Run(":" + cfg.Port); err != nil {
-		log.Fatalf("Ошибка запуска сервера: %v", err)
-	}
+	authed.GET("/projects", projectH.List)
+	authed.POST("/projects", authorOrAdmin, projectH.Create)
+	authed.GET("/projects/:id", projectH.Get)
+	authed.PUT("/projects/:id", authorOrAdmin, projectH.Update)
+	authed.DELETE("/projects/:id", authorOrAdmin, projectH.Delete)
+	authed.POST("/projects/:id/status", authorOrAdmin, projectH.ChangeStatus)
+	authed.POST("/projects/:id/roles", authorOrAdmin, projectH.CreateRole)
+	authed.PUT("/projects/:id/roles/:roleId", authorOrAdmin, projectH.UpdateRole)
+	authed.DELETE("/projects/:id/roles/:roleId", authorOrAdmin, projectH.DeleteRole)
+	authed.GET("/projects/:id/messages", chatH.History)
+
+	admin := authed.Group("/admin", adminOnly)
+	admin.GET("/users", adminH.Users)
+	admin.PUT("/users/:id/role", adminH.ChangeRole)
+	admin.GET("/skill-verifications", adminH.PendingVerifications)
+	admin.POST("/skill-verifications/:userId/:skillId/approve", adminH.ApproveSkill)
+	admin.POST("/skill-verifications/:userId/:skillId/reject", adminH.RejectSkill)
+
+	srv := &http.Server{Addr: ":" + cfg.Port, Handler: router, ReadHeaderTimeout: shutdownTimeout}
+	go func() {
+		log.Printf("EduMatch API слушает порт %s", cfg.Port)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("ошибка запуска сервера: %v", err)
+		}
+	}()
+	<-ctx.Done()
+	log.Println("остановка сервера...")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	_ = srv.Shutdown(shutdownCtx)
 }

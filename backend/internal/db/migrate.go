@@ -75,12 +75,23 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, files fs.FS) error {
 const LegacySchema = "legacy"
 
 // archiveLegacySchema переносит таблицы первой версии проекта (созданные вручную,
-// без schema_migrations) в схему legacy. Данные не удаляются, а новые миграции
+// без записей в schema_migrations) в схему legacy. Данные не удаляются, а новые миграции
 // применяются к пустой схеме public без конфликтов имён.
 func archiveLegacySchema(ctx context.Context, pool *pgxpool.Pool) error {
-	var migrated, hasTables bool
-	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.schema_migrations') IS NOT NULL,
-		EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public')`).Scan(&migrated, &hasTables); err != nil {
+	// Миграции считаются применёнными, если в schema_migrations есть хотя бы одна запись.
+	// Пустая schema_migrations могла остаться от неудачного запуска на старой базе.
+	var migrated bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.schema_migrations') IS NOT NULL`).Scan(&migrated); err != nil {
+		return err
+	}
+	if migrated {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.schema_migrations)`).Scan(&migrated); err != nil {
+			return err
+		}
+	}
+	var hasTables bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_tables
+		WHERE schemaname = 'public' AND tablename <> 'schema_migrations')`).Scan(&hasTables); err != nil {
 		return err
 	}
 	if migrated || !hasTables {
@@ -95,7 +106,7 @@ func archiveLegacySchema(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("создание схемы %s: %w", LegacySchema, err)
 	}
 	if _, err := tx.Exec(ctx, `DO $$ DECLARE t text; BEGIN
-		FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+		FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
 		LOOP EXECUTE format('ALTER TABLE public.%I SET SCHEMA `+LegacySchema+`', t); END LOOP; END $$`); err != nil {
 		return fmt.Errorf("перенос старых таблиц: %w", err)
 	}

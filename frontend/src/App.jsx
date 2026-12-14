@@ -12,6 +12,7 @@ import UserProfile from './pages/UserProfile';
 import Students from './pages/Students';
 import Chat from './pages/Chat';
 import Admin from './pages/Admin';
+import Invitations from './pages/Invitations';
 import NotFound from './pages/NotFound';
 
 function Private({ children, roles }) {
@@ -37,6 +38,7 @@ function AppRoutes() {
       <Route path="/profile" element={<Private><Profile /></Private>} />
       <Route path="/users/:id" element={<Private><UserProfile /></Private>} />
       <Route path="/students" element={<Private><Students /></Private>} />
+      <Route path="/invitations" element={<Private><Invitations /></Private>} />
       <Route path="/admin" element={<Private roles={['admin']}><Admin /></Private>} />
       <Route path="*" element={<NotFound />} />
     </Routes>

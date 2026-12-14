@@ -35,9 +35,14 @@ type ProjectEvents interface {
 	ProjectStatusChanged(ctx context.Context, p *models.Project, from string)
 }
 
-type noEvents struct{}
+// listeners рассылает событие всем подписчикам.
+type listeners []ProjectEvents
 
-func (noEvents) ProjectStatusChanged(context.Context, *models.Project, string) {}
+func (l listeners) ProjectStatusChanged(ctx context.Context, p *models.Project, from string) {
+	for _, e := range l {
+		e.ProjectStatusChanged(ctx, p, from)
+	}
+}
 
 // Actor — кто выполняет действие.
 type Actor struct {
@@ -49,16 +54,16 @@ type ProjectService struct {
 	projects ProjectStore
 	skills   SkillStore
 	team     TeamReader
-	events   ProjectEvents
+	events   listeners
 	maxLevel int
 }
 
 func NewProjectService(projects ProjectStore, skills SkillStore, team TeamReader, maxLevel int) *ProjectService {
-	return &ProjectService{projects: projects, skills: skills, team: team, events: noEvents{}, maxLevel: maxLevel}
+	return &ProjectService{projects: projects, skills: skills, team: team, maxLevel: maxLevel}
 }
 
-// SetEvents подключает обработчик событий (например, Telegram-уведомления).
-func (s *ProjectService) SetEvents(e ProjectEvents) { s.events = e }
+// Subscribe подключает обработчик смены статуса (отмена приглашений, Telegram-уведомления).
+func (s *ProjectService) Subscribe(e ProjectEvents) { s.events = append(s.events, e) }
 
 type ProjectInput struct {
 	Title       string

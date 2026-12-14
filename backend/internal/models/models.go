@@ -125,3 +125,44 @@ type Message struct {
 	Content   string    `json:"content"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// Приглашения и отклики.
+const (
+	KindInvite      = "invite"      // автор пригласил студента
+	KindApplication = "application" // студент сам откликнулся
+
+	InvitationPending   = "pending"
+	InvitationAccepted  = "accepted"
+	InvitationDeclined  = "declined"
+	InvitationCancelled = "cancelled"
+)
+
+type Invitation struct {
+	ID           string     `json:"id"`
+	ProjectID    string     `json:"project_id"`
+	ProjectTitle string     `json:"project_title"`
+	OwnerID      string     `json:"owner_id"`
+	RoleID       string     `json:"role_id"`
+	RoleTitle    string     `json:"role_title"`
+	UserID       string     `json:"user_id"`
+	UserName     string     `json:"user_name"`
+	Kind         string     `json:"kind"`
+	Status       string     `json:"status"`
+	Message      string     `json:"message"`
+	CreatedAt    time.Time  `json:"created_at"`
+	RespondedAt  *time.Time `json:"responded_at"`
+}
+
+type PeerReview struct {
+	ID           string    `json:"id"`
+	ProjectID    string    `json:"project_id"`
+	ReviewerID   string    `json:"reviewer_id"`
+	ReviewerName string    `json:"reviewer_name"`
+	RevieweeID   string    `json:"reviewee_id"`
+	RevieweeName string    `json:"reviewee_name"`
+	SkillID      int       `json:"skill_id"`
+	Skill        string    `json:"skill"`
+	Score        int       `json:"score"`
+	Comment      string    `json:"comment"`
+	CreatedAt    time.Time `json:"created_at"`
+}

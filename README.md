@@ -119,9 +119,10 @@ npm run dev                  # http://localhost:5173, /api проксирует�
 | `JWT_SECRET` | — (обязательна) | ключ подписи токенов |
 | `JWT_TTL_HOURS` | 24 | срок жизни токена |
 | `PORT` | 8080 | порт API |
-| `ALLOWED_ORIGINS` | http://localhost:5173 | адреса фронтенда для CORS, через запятую |
-| `PUBLIC_URL` | http://localhost:5173 | адрес сайта для ссылок в сообщениях бота |
-| `MIGRATE_ON_START` | true | применять миграции при старте |
+| `ALLOWED_ORIGINS` | http://localhost:5173 | адреса фронтенда для CORS, через запятую (старое имя `ALLOWED_ORIGIN` тоже понимается) |
+| `PUBLIC_URL` | первый адрес из `ALLOWED_ORIGINS` | адрес сайта для ссылок в сообщениях бота |
+| `MIGRATE_ON_START` | true | применять миграции при старте; таблицы первой версии проекта (без `schema_migrations`) при этом переносятся в схему `legacy` |
+| `SEED_ON_EMPTY` | true | если в базе нет пользователей, заполнить её демо-данными при старте |
 | `PROJECTS_PAGE_SIZE`, `USERS_LIST_LIMIT`, `CHAT_HISTORY_LIMIT`, `CHAT_MAX_LENGTH` | 12, 100, 200, 2000 | лимиты |
 | `MATCH_UNVERIFIED_FACTOR` | 0.7 | множитель неподтверждённого навыка |
 | `MATCH_BELOW_MIN_PENALTY` | 0.5 | множитель за уровень ниже минимального |
@@ -144,7 +145,7 @@ npm run dev                  # http://localhost:5173, /api проксирует�
 
 ## Демо-данные и сценарий
 
-После `go run ./cmd/seed` у всех пользователей пароль `demo12345`:
+Сервер сам заполняет пустую базу демо-данными (`SEED_ON_EMPTY`), вручную — `go run ./cmd/seed`. У всех пользователей пароль `demo12345`; на главной странице и на странице входа есть кнопки демо-входа в один клик за студента, автора и куратора.
 
 | Email | Роль |
 |---|---|
@@ -202,7 +203,11 @@ npm run dev                  # http://localhost:5173, /api проксирует�
 | POST | /admin/skill-verifications/:userId/:skillId/approve \| reject | куратор | подтвердить или отклонить |
 | GET | /admin/notifications?status= | куратор | журнал всех уведомлений |
 | WS | /ws/projects/:id?token= | участник | чат команды |
-| GET | /health | все | проверка работы сервиса и БД |
+| GET | /health, /api/v1/health | все | проверка работы сервиса и БД, версия API |
+
+## Развёртывание на Render + Vercel
+
+Фронтенд собирается Vercel из `frontend/` (запросы `/api/*` проксируются на Render через `frontend/vercel.json`, чат подключается к серверу напрямую по адресу из `frontend/.env.production`). Бэкенд на Render: Root Directory `backend`, Build `go build -o bin/edumatch ./cmd/server`, Start `./bin/edumatch`, переменные `DATABASE_URL` и `JWT_SECRET`. Миграции и демо-данные применяются при старте. Проверка: `GET https://<сервер>/health` → `{"api":"v2","status":"ok"}`.
 
 ## Развёртывание на VPS (Ubuntu/Debian)
 

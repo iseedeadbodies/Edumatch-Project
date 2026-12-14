@@ -1,7 +1,12 @@
 import { EVIDENCE_LABELS, PROJECT_STATUS } from '../lib/labels';
 
 export function Loader({ text = 'Загрузка…' }) {
-  return <div className="empty">{text}</div>;
+  return (
+    <div className="empty loader" role="status">
+      <span className="spinner" />
+      <span>{text}</span>
+    </div>
+  );
 }
 
 export function ErrorBox({ error }) {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -18,13 +19,18 @@ import (
 	"github.com/edumatch/backend/internal/middleware"
 	"github.com/edumatch/backend/internal/models"
 	"github.com/edumatch/backend/internal/repositories"
+	"github.com/edumatch/backend/internal/seed"
 	"github.com/edumatch/backend/internal/services"
 	"github.com/edumatch/backend/internal/telegram"
 	"github.com/edumatch/backend/migrations"
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const shutdownTimeout = 10 * time.Second
+
+// apiVersion показывается в /health, чтобы было видно, какая версия сервера запущена.
+const apiVersion = "v2"
 
 func main() {
 	cfg := config.Load()
@@ -40,6 +46,9 @@ func main() {
 		if err := db.Migrate(ctx, pool, migrations.FS); err != nil {
 			log.Fatalf("миграции: %v", err)
 		}
+	}
+	if cfg.SeedOnEmpty {
+		seedIfEmpty(ctx, pool)
 	}
 
 	// слой данных
@@ -89,13 +98,16 @@ func main() {
 	httpx.UseJSONFieldNames()
 	router := gin.Default()
 	router.Use(middleware.CORS(cfg.AllowedOrigins), middleware.UUIDParams("skillId", "notificationId"))
-	router.GET("/health", func(c *gin.Context) {
+	health := func(c *gin.Context) {
 		if err := pool.Ping(c.Request.Context()); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "db unavailable"})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
-	})
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "api": apiVersion})
+	}
+	router.GET("/", health)
+	router.GET("/health", health)
+	router.GET("/api/v1/health", health)
 	router.GET("/ws/projects/:id", chatH.WS)
 
 	api := router.Group("/api/v1")
@@ -168,4 +180,15 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
+}
+
+// seedIfEmpty заполняет пустую базу демо-данными, чтобы на сайт можно было сразу зайти.
+func seedIfEmpty(ctx context.Context, pool *pgxpool.Pool) {
+	empty, err := seed.Empty(ctx, pool)
+	if err != nil || !empty {
+		return
+	}
+	if err := seed.Insert(ctx, pool, os.Getenv("SEED_PASSWORD")); err != nil {
+		log.Printf("демо-данные не созданы: %v", err)
+	}
 }

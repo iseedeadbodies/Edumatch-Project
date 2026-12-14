@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import Navbar from './components/Navbar';
 import { Loader } from './components/ui';
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Projects from './pages/Projects';
@@ -35,7 +36,7 @@ function AppRoutes() {
   const { token } = useAuth();
   return (
     <Routes>
-      <Route path="/" element={<Navigate to={token ? '/projects' : '/login'} replace />} />
+      <Route path="/" element={token ? <Navigate to="/projects" replace /> : <Landing />} />
       <Route path="/login" element={token ? <Navigate to="/projects" replace /> : <Login />} />
       <Route path="/register" element={token ? <Navigate to="/projects" replace /> : <Register />} />
       <Route path="/projects" element={<Private><Projects /></Private>} />

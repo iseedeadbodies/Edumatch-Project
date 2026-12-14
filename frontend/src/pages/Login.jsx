@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api/axios';
 import { useAuth } from '../auth/AuthContext';
 import AuthLayout from '../components/AuthLayout';
+import DemoLogin from '../components/DemoLogin';
 import { ErrorBox } from '../components/ui';
 
 function Login() {
@@ -40,6 +41,8 @@ function Login() {
           <button className="btn" disabled={busy}>{busy ? '⏳ Входим…' : 'Войти →'}</button>
           <p className="muted">Нет аккаунта? <Link to="/register">Зарегистрироваться</Link></p>
         </form>
+        <div className="divider"><span>или демо-вход в один клик</span></div>
+        <DemoLogin compact />
     </AuthLayout>
   );
 }

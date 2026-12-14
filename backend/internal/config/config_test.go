@@ -32,3 +32,24 @@ func TestFromEnv_InvalidNumber(t *testing.T) {
 		t.Error("ожидали ошибку для нечислового значения")
 	}
 }
+
+func TestFromEnvLegacyOriginAndPublicURL(t *testing.T) {
+	env := map[string]string{
+		"DATABASE_URL":   "postgres://x",
+		"JWT_SECRET":     "secret",
+		"ALLOWED_ORIGIN": "https://site.example",
+	}
+	cfg, err := FromEnv(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.AllowedOrigins) != 1 || cfg.AllowedOrigins[0] != "https://site.example" {
+		t.Fatalf("ALLOWED_ORIGIN не подхвачен: %v", cfg.AllowedOrigins)
+	}
+	if cfg.PublicURL != "https://site.example" {
+		t.Fatalf("PUBLIC_URL по умолчанию = %q", cfg.PublicURL)
+	}
+	if !cfg.SeedOnEmpty {
+		t.Fatal("SEED_ON_EMPTY по умолчанию должен быть включён")
+	}
+}

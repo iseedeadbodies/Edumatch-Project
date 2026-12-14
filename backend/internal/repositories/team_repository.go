@@ -40,3 +40,18 @@ func (r *TeamRepository) IsParticipant(ctx context.Context, projectID, userID st
 		OR EXISTS (SELECT 1 FROM team_members WHERE project_id=$1 AND user_id=$2)`, projectID, userID).Scan(&ok)
 	return ok, err
 }
+
+func (r *TeamRepository) IsMember(ctx context.Context, projectID, userID string) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM team_members WHERE project_id=$1 AND user_id=$2)`,
+		projectID, userID).Scan(&ok)
+	return ok, err
+}
+
+func (r *TeamRepository) RemoveMember(ctx context.Context, projectID, userID string) error {
+	tag, err := r.db.Exec(ctx, `DELETE FROM team_members WHERE project_id=$1 AND user_id=$2`, projectID, userID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}

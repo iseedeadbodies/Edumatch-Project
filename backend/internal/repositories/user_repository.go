@@ -204,8 +204,8 @@ func (r *UserRepository) VerifySkill(ctx context.Context, userID string, skillID
 		VALUES ($1, $2, $3, $4, true, now())
 		ON CONFLICT (user_id, skill_id) DO UPDATE SET
 			verified = true, verified_at = now(),
-			evidence_type = CASE WHEN user_skills.evidence_type = '' THEN EXCLUDED.evidence_type
-			                     ELSE user_skills.evidence_type END`,
+			evidence_type = CASE WHEN user_skills.verified THEN user_skills.evidence_type
+			                     ELSE EXCLUDED.evidence_type END`,
 		userID, skillID, level, evidenceType)
 	return err
 }
@@ -319,4 +319,23 @@ func (r *UserRepository) DeletePortfolioItem(ctx context.Context, userID, id str
 		return ErrNotFound
 	}
 	return err
+}
+
+// Students — все студенты, кроме исключённых (кандидаты для подбора).
+func (r *UserRepository) Students(ctx context.Context, exclude []string) ([]models.User, error) {
+	rows, err := r.db.Query(ctx, `SELECT `+userColumns+` FROM users u
+		WHERE u.role = 'student' AND NOT (u.id = ANY($1)) ORDER BY u.full_name`, exclude)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *u)
+	}
+	return orEmpty(out), rows.Err()
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/edumatch/backend/internal/config"
 	"github.com/edumatch/backend/internal/db"
+	"github.com/edumatch/backend/internal/domain"
 	"github.com/edumatch/backend/internal/handlers"
 	"github.com/edumatch/backend/internal/httpx"
 	"github.com/edumatch/backend/internal/middleware"
@@ -45,17 +46,24 @@ func main() {
 	projectRepo := repositories.NewProjectRepository(pool)
 	teamRepo := repositories.NewTeamRepository(pool)
 	messageRepo := repositories.NewMessageRepository(pool)
+	invitationRepo := repositories.NewInvitationRepository(pool)
+	reviewRepo := repositories.NewReviewRepository(pool)
 
 	// бизнес-логика
 	authSvc := services.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTTTL)
 	userSvc := services.NewUserService(userRepo, userRepo, userRepo, cfg.Matching.MaxLevel, cfg.Limits.UsersListLimit)
 	projectSvc := services.NewProjectService(projectRepo, userRepo, teamRepo, cfg.Matching.MaxLevel)
+	matchingSvc := services.NewMatchingService(projectSvc, userRepo, userRepo, invitationRepo, cfg.Matching)
+	invitationSvc := services.NewInvitationService(invitationRepo, projectRepo, teamRepo, userRepo)
+	reviewSvc := services.NewReviewService(reviewRepo, projectSvc, userRepo, cfg.Review, cfg.Matching.MaxLevel)
+	projectSvc.Subscribe(invitationSvc)
 
 	// HTTP
 	authH := handlers.NewAuthHandler(authSvc)
 	userH := handlers.NewUserHandler(userSvc)
 	adminH := handlers.NewAdminHandler(userSvc)
 	projectH := handlers.NewProjectHandler(projectSvc, cfg.Limits.ProjectsPageSize)
+	teamH := handlers.NewTeamHandler(matchingSvc, invitationSvc, reviewSvc)
 	chatH := handlers.NewChatHandler(messageRepo, teamRepo, cfg.JWTSecret, cfg.Limits.ChatHistoryLimit, cfg.Limits.ChatMaxLength)
 
 	httpx.UseJSONFieldNames()
@@ -101,6 +109,19 @@ func main() {
 	authed.PUT("/projects/:id/roles/:roleId", authorOrAdmin, projectH.UpdateRole)
 	authed.DELETE("/projects/:id/roles/:roleId", authorOrAdmin, projectH.DeleteRole)
 	authed.GET("/projects/:id/messages", chatH.History)
+
+	authed.GET("/projects/:id/candidates", authorOrAdmin, teamH.Candidates)
+	authed.GET("/projects/:id/team-variants", authorOrAdmin, teamH.Variants)
+	authed.GET("/projects/:id/invitations", authorOrAdmin, teamH.ProjectInvitations)
+	authed.POST("/projects/:id/invitations", authorOrAdmin, teamH.Invite)
+	authed.POST("/projects/:id/applications", studentOnly, teamH.Apply)
+	authed.DELETE("/projects/:id/team/:userId", authorOrAdmin, teamH.RemoveMember)
+	authed.GET("/projects/:id/reviews", teamH.Reviews)
+	authed.POST("/projects/:id/reviews", teamH.SubmitReview)
+	authed.GET("/invitations/me", teamH.MyInvitations)
+	authed.POST("/invitations/:invId/accept", teamH.Respond(domain.ActionAccept))
+	authed.POST("/invitations/:invId/decline", teamH.Respond(domain.ActionDecline))
+	authed.POST("/invitations/:invId/cancel", teamH.Respond(domain.ActionCancel))
 
 	admin := authed.Group("/admin", adminOnly)
 	admin.GET("/users", adminH.Users)

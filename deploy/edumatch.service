@@ -1,0 +1,23 @@
+# systemd-сервис EduMatch API.
+# Установка: sudo cp deploy/edumatch.service /etc/systemd/system/ && sudo systemctl enable --now edumatch
+[Unit]
+Description=EduMatch API (Go)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=edumatch
+Group=edumatch
+WorkingDirectory=/opt/edumatch/backend
+# секреты — только в .env на сервере, в репозитории его нет
+EnvironmentFile=/opt/edumatch/backend/.env
+ExecStart=/opt/edumatch/backend/bin/edumatch
+# перезапуск после падения; после перезагрузки сервера сервис стартует сам (enable)
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

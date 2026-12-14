@@ -6,7 +6,7 @@ import InvitationList from '../components/InvitationList';
 import MatchingTab from '../components/MatchingTab';
 import ReviewsTab from '../components/ReviewsTab';
 import RoleEditor from '../components/RoleEditor';
-import { ErrorBox, Loader, StatusBadge, SuccessBox } from '../components/ui';
+import { Avatar, ErrorBox, Loader, StatusBadge, SuccessBox } from '../components/ui';
 import { formatDate, STATUS_ACTIONS } from '../lib/labels';
 
 function ApplyButton({ project, role, onDone, onError }) {
@@ -55,7 +55,7 @@ function RolesTab({ project, canEdit, reload, canApply, onNotice }) {
       ) : (
         <div key={r.id} className="card">
           <div className="spread">
-            <h3>{r.title}</h3>
+            <h3>🧩 {r.title}</h3>
             <div className="row">
               <span className={r.filled >= r.slots ? 'badge badge-success' : 'badge badge-info'}>занято {r.filled} из {r.slots}</span>
               <span className="badge">{r.hours_per_week} ч/нед</span>
@@ -81,7 +81,7 @@ function RolesTab({ project, canEdit, reload, canApply, onNotice }) {
       ))}
       {canEdit && editableStatus && (editing === 'new'
         ? <RoleEditor projectId={project.id} skills={skills} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />
-        : <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => setEditing('new')}>+ Добавить роль</button>)}
+        : <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => setEditing('new')}>➕ Добавить роль</button>)}
     </div>
   );
 }
@@ -102,7 +102,7 @@ function TeamTab({ project, canEdit, reload }) {
           <thead><tr><th>Участник</th><th>Роль</th><th>С нами с</th><th></th></tr></thead>
           <tbody>{project.team.map((m) => (
             <tr key={m.user_id}>
-              <td><Link to={`/users/${m.user_id}`}>{m.full_name}</Link></td><td>{m.role_title}</td><td>{formatDate(m.joined_at)}</td>
+              <td><Link to={`/users/${m.user_id}`} className="row"><Avatar name={m.full_name} size="sm" />{m.full_name}</Link></td><td>{m.role_title}</td><td>{formatDate(m.joined_at)}</td>
               <td>{canEdit && project.status === 'recruiting' && <button className="btn btn-danger btn-sm" onClick={() => remove(m)}>Исключить</button>}</td>
             </tr>
           ))}</tbody>
@@ -126,6 +126,11 @@ function ProjectInvitationsTab({ project, reload }) {
   return <div className="stack"><ErrorBox error={error} /><InvitationList items={items} userId={user.id} onAction={act} showProject={false} /></div>;
 }
 
+// normalize защищает страницу от неполного ответа сервера.
+function normalize(p) {
+  return { ...p, team: p.team || [], roles: (p.roles || []).map((r) => ({ ...r, requirements: r.requirements || [] })) };
+}
+
 function ProjectDetail() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -136,7 +141,7 @@ function ProjectDetail() {
   const [notice, setNotice] = useState('');
 
   const load = useCallback(() => {
-    api.get(`/projects/${id}`).then((r) => { setProject(r.data); setError(''); }).catch((e) => setError(errorMessage(e)));
+    api.get(`/projects/${id}`).then((r) => { setProject(normalize(r.data)); setError(''); }).catch((e) => setError(errorMessage(e)));
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -154,7 +159,7 @@ function ProjectDetail() {
     setError(''); setNotice('');
     try {
       const r = await api.post(`/projects/${id}/status`, { status });
-      setProject(r.data);
+      setProject(normalize(r.data));
       setNotice(`Статус изменён: ${label.toLowerCase()}`);
     } catch (e) { setError(errorMessage(e)); }
   };
@@ -166,35 +171,37 @@ function ProjectDetail() {
 
   const isParticipant = isOwner || isMember;
   const tabs = [
-    ['roles', 'Роли'],
-    canEdit && project.status === 'recruiting' && ['matching', 'Подбор команды'],
-    canEdit && ['invitations', 'Приглашения и отклики'],
-    ['team', `Команда (${project.team.length})`],
-    (project.status === 'completed' || isParticipant) && ['reviews', 'Peer review'],
+    ['roles', '🧩 Роли'],
+    canEdit && project.status === 'recruiting' && ['matching', '🎯 Подбор команды'],
+    canEdit && ['invitations', '📩 Приглашения'],
+    ['team', `👥 Команда (${team.length})`],
+    (project.status === 'completed' || isParticipant) && ['reviews', '⭐ Peer review'],
   ].filter(Boolean);
   const canApply = user.role === 'student' && project.status === 'recruiting' && !isMember;
 
   return (
     <div className="container">
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="spread">
+      <Link to="/projects" className="small" style={{ display: 'inline-block', marginBottom: 12 }}>← все проекты</Link>
+      <div className="hero">
+        <div className="row" style={{ position: 'relative' }}>
           <StatusBadge status={project.status} />
-          <span className="muted small">Автор: {project.owner_name}</span>
+          <span style={{ opacity: 0.85, fontSize: 14 }}>👤 {project.owner_name}</span>
         </div>
-        <h1 style={{ margin: '10px 0' }}>{project.title}</h1>
+        <h1 style={{ margin: '10px 0 6px' }}>{project.title}</h1>
         <p style={{ whiteSpace: 'pre-wrap' }}>{project.description || 'Без описания'}</p>
-        <div className="row mt muted small">
-          <span>Начало: {formatDate(project.starts_on)}</span>
-          <span>·</span>
-          <span>Дедлайн: {formatDate(project.deadline)}</span>
+        <div className="row" style={{ position: 'relative', marginTop: 12, fontSize: 14, opacity: 0.9 }}>
+          <span>🗓️ Начало: {formatDate(project.starts_on)}</span>
+          <span>⏰ Дедлайн: {formatDate(project.deadline)}</span>
+          <span>🧩 Ролей: {project.roles.length}</span>
+          <span>👥 В команде: {team.length}</span>
         </div>
-        <div className="row mt">
+        <div className="hero-actions">
           {canEdit && STATUS_ACTIONS[project.status].map(([s, label]) => (
-            <button key={s} className={s === 'cancelled' ? 'btn btn-danger btn-sm' : 'btn btn-sm'} onClick={() => changeStatus(s, label)}>{label}</button>
+            <button key={s} className={s === 'cancelled' ? 'btn btn-outline btn-sm' : 'btn btn-sm'} onClick={() => changeStatus(s, label)}>{label}</button>
           ))}
-          {canEdit && !['completed', 'cancelled'].includes(project.status) && <Link className="btn btn-secondary btn-sm" to={`/projects/${id}/edit`}>Редактировать</Link>}
-          {canEdit && <button className="btn btn-danger btn-sm" onClick={remove}>Удалить</button>}
-          {(isOwner || isMember || user.role === 'admin') && <Link className="btn btn-secondary btn-sm" to={`/projects/${id}/chat`}>Чат команды</Link>}
+          {canEdit && !['completed', 'cancelled'].includes(project.status) && <Link className="btn btn-outline btn-sm" to={`/projects/${id}/edit`}>✏️ Редактировать</Link>}
+          {(isOwner || isMember || user.role === 'admin') && <Link className="btn btn-outline btn-sm" to={`/projects/${id}/chat`}>💬 Чат команды</Link>}
+          {canEdit && <button className="btn btn-outline btn-sm" onClick={remove}>🗑️ Удалить</button>}
         </div>
       </div>
 
@@ -203,7 +210,7 @@ function ProjectDetail() {
         <SuccessBox text={notice} />
       </div>
 
-      <div className="tabs">
+      <div className="tabs" style={{ marginBottom: 16, overflowX: 'auto' }}>
         {tabs.map(([k, label]) => <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>)}
       </div>
       {tab === 'roles' && <RolesTab project={project} canEdit={canEdit} reload={load} canApply={canApply} onNotice={(t) => { setNotice(t); setError(''); }} />}

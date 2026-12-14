@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
+import ErrorBoundary from './components/ErrorBoundary';
 import Navbar from './components/Navbar';
 import { Loader } from './components/ui';
 import Login from './pages/Login';
@@ -22,6 +23,12 @@ function Private({ children, roles }) {
   if (loading || !user) return <Loader />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/projects" replace />;
   return children;
+}
+
+function ServerBanner() {
+  const { serverOutdated } = useAuth();
+  if (!serverOutdated) return null;
+  return <div className="server-banner">⚠️ Сервер ещё не обновлён до новой версии — вход и данные временно недоступны. Попробуйте позже.</div>;
 }
 
 function AppRoutes() {
@@ -52,7 +59,10 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Navbar />
-        <AppRoutes />
+        <ServerBanner />
+        <ErrorBoundary>
+          <AppRoutes />
+        </ErrorBoundary>
       </BrowserRouter>
     </AuthProvider>
   );

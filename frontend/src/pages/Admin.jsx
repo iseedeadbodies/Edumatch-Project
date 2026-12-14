@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api/axios';
 import { useAuth } from '../auth/AuthContext';
 import NotificationTable from '../components/NotificationTable';
-import { ErrorBox, SuccessBox } from '../components/ui';
+import { ErrorBox, Hero, SuccessBox } from '../components/ui';
 import { EVIDENCE_LABELS, ROLE_LABELS } from '../lib/labels';
 
 function Verifications({ onError, onNotice }) {
@@ -21,7 +21,7 @@ function Verifications({ onError, onNotice }) {
 
   return (
     <div className="card">
-      <h2>Подтверждение навыков</h2>
+      <h2>✅ Подтверждение навыков</h2>
       {items.length === 0 ? <p className="muted">Заявок нет</p> : (
         <div className="table-wrap"><table>
           <thead><tr><th>Студент</th><th>Навык</th><th>Доказательство</th><th></th></tr></thead>
@@ -52,7 +52,7 @@ function Users({ onError, onNotice }) {
 
   return (
     <div className="card">
-      <div className="spread"><h2>Пользователи</h2><input style={{ maxWidth: 260 }} placeholder="Поиск" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="spread"><h2>👥 Пользователи</h2><input style={{ maxWidth: 260 }} placeholder="Поиск" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="table-wrap mt"><table>
         <thead><tr><th>Имя</th><th>Вуз</th><th>Роль</th></tr></thead>
         <tbody>{users.map((u) => (
@@ -79,7 +79,7 @@ function NotificationLog({ onError, onNotice }) {
   };
   return (
     <div className="stack">
-      <div className="spread"><h2>Журнал уведомлений</h2>
+      <div className="spread"><h2>🔔 Журнал уведомлений</h2>
         <select style={{ maxWidth: 200 }} value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Все</option><option value="pending">В очереди</option><option value="sent">Доставлено</option><option value="failed">Ошибка</option><option value="skipped">Пропущено</option>
         </select>
@@ -96,7 +96,7 @@ function Admin() {
   const onNotice = useCallback((n) => { setNotice(n); setError(''); }, []);
   return (
     <div className="container">
-      <div className="page-head"><h1>Кураторская</h1></div>
+      <Hero title="🛡️ Кураторская" subtitle="Подтверждение навыков, роли пользователей и журнал уведомлений" />
       <div className="stack">
         <ErrorBox error={error} />
         <SuccessBox text={notice} />

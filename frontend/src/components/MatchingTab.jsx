@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api/axios';
-import { ErrorBox, Loader, Progress, SuccessBox } from './ui';
+import { Avatar, ErrorBox, Loader, Progress, SuccessBox } from './ui';
 
 const REASON_COLORS = { match: 'var(--success)', partial: 'var(--warning)', missing: 'var(--danger)', penalty: 'var(--warning)', info: 'var(--muted)' };
 
@@ -19,7 +19,7 @@ function CandidateRow({ c, role, onInvite }) {
     <div style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
       <div className="spread">
         <div style={{ flex: 1, minWidth: 180 }}>
-          <Link to={`/users/${c.user_id}`}><strong>{c.name}</strong></Link>
+          <Link to={`/users/${c.user_id}`} className="row" style={{ display: 'inline-flex' }}><Avatar name={c.name} size="sm" /><strong>{c.name}</strong></Link>
           <span className="muted small"> · подтверждено навыков: {c.verified_skills}{c.missing_skills ? ` · нет навыков: ${c.missing_skills}` : ''}</span>
           <div className="row" style={{ marginTop: 4 }}>
             <div style={{ width: 160 }}><Progress value={c.percent} /></div>
@@ -29,7 +29,7 @@ function CandidateRow({ c, role, onInvite }) {
         </div>
         {c.invitation_status
           ? <span className="badge badge-warning">приглашён: {c.invitation_role}</span>
-          : <button className="btn btn-sm" onClick={() => onInvite(c, role)}>Пригласить</button>}
+          : <button className="btn btn-sm" onClick={() => onInvite(c, role)}>📩 Пригласить</button>}
       </div>
       {open && <Reasons reasons={c.reasons} />}
     </div>
@@ -81,7 +81,7 @@ function MatchingTab({ project, reload }) {
       <SuccessBox text={notice} />
       {variants && (
         <div className="card">
-          <h2>Варианты состава команды</h2>
+          <h2>🧠 Варианты состава команды</h2>
           <p className="muted small">Собраны из лучших кандидатов, один студент занимает одно место. Подтверждённые навыки весят больше.</p>
           {variants.notes.map((n) => <div key={n} className="alert alert-info mt">{n}</div>)}
           <div className="grid mt">
@@ -92,7 +92,7 @@ function MatchingTab({ project, reload }) {
                   {v.assignments.map((a) => <tr key={a.role_id + a.user_id}><td>{a.role_title}</td><td><Link to={`/users/${a.user_id}`}>{a.name}</Link></td><td>{a.percent}%</td></tr>)}
                 </tbody></table>
                 {v.unfilled.map((u) => <div key={u.role_id} className="alert alert-error small mt">{u.message}</div>)}
-                {v.assignments.length > 0 && <button className="btn btn-sm mt" onClick={() => inviteVariant(v)}>Пригласить этот состав</button>}
+                {v.assignments.length > 0 && <button className="btn btn-sm mt" onClick={() => inviteVariant(v)}>📩 Пригласить этот состав</button>}
               </div>
             ))}
           </div>
@@ -101,8 +101,8 @@ function MatchingTab({ project, reload }) {
       {roles?.map(({ role, candidates }) => (
         <div key={role.id} className="card">
           <div className="spread">
-            <h3>{role.title}</h3>
-            <span className="muted small">{role.requirements.map((q) => `${q.skill} ≥${q.min_level} (вес ${q.weight})`).join(', ')} · {role.hours_per_week} ч/нед · свободно {role.slots - role.filled}</span>
+            <h3>🎯 {role.title}</h3>
+            <span className="muted small">{(role.requirements || []).map((q) => `${q.skill} ≥${q.min_level} (вес ${q.weight})`).join(', ')} · {role.hours_per_week} ч/нед · свободно {role.slots - role.filled}</span>
           </div>
           {role.filled >= role.slots ? <p className="muted">Все места заняты</p>
             : candidates.length === 0 ? <p className="muted">Подходящих студентов нет</p>

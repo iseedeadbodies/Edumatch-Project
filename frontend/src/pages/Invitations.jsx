@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api, { errorMessage } from '../api/axios';
 import { useAuth } from '../auth/AuthContext';
 import InvitationList from '../components/InvitationList';
-import { ErrorBox, Loader, SuccessBox } from '../components/ui';
+import { ErrorBox, Hero, Loader, SuccessBox } from '../components/ui';
 
 const ACTION_TEXT = { accept: 'принято', decline: 'отклонено', cancel: 'отменено' };
 
@@ -28,16 +28,16 @@ function Invitations() {
 
   return (
     <div className="container">
-      <div className="page-head"><div><h1>Приглашения и отклики</h1>
-        <p>{user.role === 'student' ? 'Отвечайте на приглашения здесь или кнопками в Telegram' : 'Приглашения в ваши проекты смотрите на странице проекта'}</p></div></div>
+      <Hero title="📩 Приглашения и отклики"
+        subtitle={user.role === 'student' ? 'Отвечайте на приглашения здесь или кнопками в Telegram' : 'Приглашения в ваши проекты смотрите на странице проекта'} />
       <div className="stack">
         <ErrorBox error={error} />
         <SuccessBox text={notice} />
         {!items ? <Loader /> : (
           <>
-            <h2>Меня пригласили</h2>
+            <h2>📬 Меня пригласили</h2>
             <InvitationList items={invites} userId={user.id} onAction={act} showUser={false} />
-            <h2 className="mt">Мои отклики</h2>
+            <h2 className="mt">🙋 Мои отклики</h2>
             <InvitationList items={applications} userId={user.id} onAction={act} showUser={false} />
           </>
         )}

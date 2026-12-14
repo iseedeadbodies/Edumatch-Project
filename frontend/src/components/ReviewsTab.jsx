@@ -42,7 +42,7 @@ function ReviewsTab({ project }) {
       {project.status !== 'completed' && <div className="alert alert-info">Peer review откроется после завершения проекта.</div>}
       {data.can_review && (
         <div className="card">
-          <h2>Оцените участников</h2>
+          <h2>⭐ Оцените участников</h2>
           <p className="muted small">Оцените навыки, которые требовались на роли участника. Себя и чужие команды оценить нельзя, повторно — тоже. Высокие оценки подтверждают навык в профиле.</p>
           {data.pending.length === 0 ? <p className="muted mt">Вы оценили всех — спасибо!</p>
             : data.pending.map((t) => <ReviewForm key={`${t.reviewee_id}-${t.skill_id}`} task={t} projectId={project.id}
@@ -50,7 +50,7 @@ function ReviewsTab({ project }) {
         </div>
       )}
       <div className="card">
-        <h2>Оценки команды</h2>
+        <h2>📊 Оценки команды</h2>
         {data.reviews.length === 0 ? <p className="muted">Оценок пока нет</p> : (
           <div className="table-wrap"><table>
             <thead><tr><th>Кто</th><th>Кого</th><th>Навык</th><th>Оценка</th><th>Комментарий</th><th>Дата</th></tr></thead>

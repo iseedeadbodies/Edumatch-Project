@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage, fieldErrors } from '../api/axios';
 import { useAuth } from '../auth/AuthContext';
+import AuthLayout from '../components/AuthLayout';
 import { ErrorBox, FieldError } from '../components/ui';
 
 function Register() {
@@ -29,10 +30,10 @@ function Register() {
   };
 
   return (
-    <div className="auth-page">
-      <div className="card auth-card">
-        <h1>Регистрация</h1>
-        <form className="form mt" onSubmit={submit}>
+    <AuthLayout>
+        <h2>Создать аккаунт ✨</h2>
+        <p className="muted" style={{ marginBottom: 24 }}>Пара шагов — и можно искать команду</p>
+        <form className="form" onSubmit={submit}>
           <ErrorBox error={error} />
           <label>Я —
             <select value={form.role} onChange={set('role')}>
@@ -45,18 +46,17 @@ function Register() {
             <FieldError errors={fields} name="full_name" />
           </label>
           <label>Email
-            <input type="email" required value={form.email} onChange={set('email')} />
+            <input type="email" placeholder="you@example.com" required value={form.email} onChange={set('email')} />
             <FieldError errors={fields} name="email" />
           </label>
           <label>Пароль (не меньше 6 символов)
             <input type="password" required minLength={6} value={form.password} onChange={set('password')} />
             <FieldError errors={fields} name="password" />
           </label>
-          <button className="btn" disabled={busy}>{busy ? 'Создаём…' : 'Создать аккаунт'}</button>
+          <button className="btn" disabled={busy}>{busy ? '⏳ Создаём…' : 'Создать аккаунт →'}</button>
           <p className="muted">Уже есть аккаунт? <Link to="/login">Войти</Link></p>
         </form>
-      </div>
-    </div>
+    </AuthLayout>
   );
 }
 

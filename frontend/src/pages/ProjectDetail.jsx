@@ -146,7 +146,8 @@ function ProjectDetail() {
 
   const isOwner = project.owner_id === user.id;
   const canEdit = isOwner || user.role === 'admin';
-  const isMember = project.team.some((m) => m.user_id === user.id);
+  const team = project.team || [];
+  const isMember = team.some((m) => m.user_id === user.id);
 
   const changeStatus = async (status, label) => {
     if (!window.confirm(`${label}?`)) return;

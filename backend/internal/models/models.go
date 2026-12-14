@@ -26,8 +26,8 @@ type User struct {
 	NotificationsEnabled bool      `json:"notifications_enabled"`
 	CreatedAt            time.Time `json:"created_at"`
 
-	Skills    []UserSkill     `json:"skills,omitempty"`
-	Portfolio []PortfolioItem `json:"portfolio,omitempty"`
+	Skills    []UserSkill     `json:"skills"`
+	Portfolio []PortfolioItem `json:"portfolio"`
 }
 
 type Skill struct {
@@ -87,7 +87,7 @@ type Project struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 
 	Roles []ProjectRole `json:"roles"`
-	Team  []TeamMember  `json:"team,omitempty"`
+	Team  []TeamMember  `json:"team"`
 }
 
 type ProjectRole struct {

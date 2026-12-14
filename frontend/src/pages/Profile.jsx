@@ -75,7 +75,7 @@ function SkillsEditor({ user, onSaved }) {
       <p className="muted small">Уровень 1–5. Приложите ссылку на GitHub, портфолио или сертификат — куратор подтвердит навык. Подтверждённый навык сильнее влияет на подбор. Навыки также подтверждаются автоматически по итогам peer review.</p>
       <ErrorBox error={error} />
       <div className="stack mt">
-        {user.skills.map((s) => (
+        {(user.skills || []).map((s) => (
           <div key={s.skill_id} className="spread">
             <div className="row"><SkillChip skill={s} /><span className="muted small">{s.verified ? `подтверждён (${EVIDENCE_LABELS[s.evidence_type]})` : s.evidence_type ? 'на проверке' : ''}</span></div>
             <div className="row">
@@ -122,7 +122,7 @@ function PortfolioEditor({ user, onSaved }) {
       <h2>Портфолио</h2>
       <ErrorBox error={error} />
       <div className="stack">
-        {user.portfolio.map((p) => (
+        {(user.portfolio || []).map((p) => (
           <div key={p.id} className="spread">
             <div><strong>{p.url ? <a href={p.url} target="_blank" rel="noreferrer">{p.title}</a> : p.title}</strong><div className="muted small">{p.description}</div></div>
             <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => remove(p)}>Удалить</button>

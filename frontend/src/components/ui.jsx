@@ -36,3 +36,28 @@ export function Progress({ value }) {
 export function FieldError({ errors, name }) {
   return errors?.[name] ? <span className="field-error">{errors[name]}</span> : null;
 }
+
+export function Avatar({ name = '', size = '' }) {
+  const initials = name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+  return <span className={`avatar ${size ? `avatar-${size}` : ''}`}>{initials}</span>;
+}
+
+// Hero — градиентная шапка страницы.
+export function Hero({ title, subtitle, children }) {
+  return (
+    <div className="hero">
+      <h1>{title}</h1>
+      {subtitle && <p>{subtitle}</p>}
+      {children && <div className="hero-actions">{children}</div>}
+    </div>
+  );
+}
+
+export function Stat({ icon, value, label, color = 'var(--primary)' }) {
+  return (
+    <div className="stat">
+      <div className="stat-icon">{icon}</div>
+      <div><div className="stat-value" style={{ color }}>{value}</div><div className="stat-label">{label}</div></div>
+    </div>
+  );
+}

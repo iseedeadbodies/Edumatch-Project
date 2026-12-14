@@ -3,7 +3,7 @@ import api, { errorMessage } from '../api/axios';
 import { useAuth } from '../auth/AuthContext';
 import ProfileView from '../components/ProfileView';
 import TelegramCard from '../components/TelegramCard';
-import { ErrorBox, Loader, SkillChip, SuccessBox } from '../components/ui';
+import { ErrorBox, Hero, Loader, SkillChip, SuccessBox } from '../components/ui';
 import { EVIDENCE_LABELS } from '../lib/labels';
 
 function ProfileForm({ user, onSaved }) {
@@ -25,7 +25,7 @@ function ProfileForm({ user, onSaved }) {
 
   return (
     <form className="card form" onSubmit={submit}>
-      <h2>Личные данные</h2>
+      <h2>✏️ Личные данные</h2>
       <ErrorBox error={error} />
       <div className="form-row">
         <label>Имя и фамилия<input required value={form.full_name} onChange={set('full_name')} /></label>
@@ -71,7 +71,7 @@ function SkillsEditor({ user, onSaved }) {
 
   return (
     <div className="card">
-      <h2>Мои навыки</h2>
+      <h2>🛠️ Мои навыки</h2>
       <p className="muted small">Уровень 1–5. Приложите ссылку на GitHub, портфолио или сертификат — куратор подтвердит навык. Подтверждённый навык сильнее влияет на подбор. Навыки также подтверждаются автоматически по итогам peer review.</p>
       <ErrorBox error={error} />
       <div className="stack mt">
@@ -119,7 +119,7 @@ function PortfolioEditor({ user, onSaved }) {
 
   return (
     <div className="card">
-      <h2>Портфолио</h2>
+      <h2>💼 Портфолио</h2>
       <ErrorBox error={error} />
       <div className="stack">
         {(user.portfolio || []).map((p) => (
@@ -156,10 +156,9 @@ function Profile() {
 
   return (
     <div className="container">
-      <div className="page-head">
-        <h1>Мой профиль</h1>
-        <button className="btn btn-secondary" onClick={() => setEditing(!editing)}>{editing ? 'Просмотр' : 'Редактировать данные'}</button>
-      </div>
+      <Hero title="👤 Мой профиль" subtitle="Навыки, портфолио и Telegram — всё, что помогает попасть в команду">
+        <button className="btn" onClick={() => setEditing(!editing)}>{editing ? '👁️ Просмотр' : '✏️ Редактировать данные'}</button>
+      </Hero>
       <SuccessBox text={notice} />
       <div className="two-col mt">
         <div className="stack">
@@ -169,7 +168,7 @@ function Profile() {
           <TelegramCard user={user} onChanged={saved} />
           {user.role === 'student' && <SkillsEditor user={user} onSaved={saved} />}
           {user.role === 'student' && <PortfolioEditor user={user} onSaved={saved} />}
-          <div className="card"><h3>Email</h3><p className="muted">{user.email}</p></div>
+          <div className="card"><h3>📧 Email</h3><p className="muted">{user.email}</p></div>
         </div>
       </div>
     </div>

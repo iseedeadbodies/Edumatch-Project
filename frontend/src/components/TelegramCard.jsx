@@ -24,7 +24,7 @@ function TelegramCard({ user, onChanged }) {
 
   return (
     <div className="card">
-      <h2>Telegram</h2>
+      <h2>📲 Telegram</h2>
       <ErrorBox error={error} />
       {user.telegram_linked ? (
         <div className="stack">

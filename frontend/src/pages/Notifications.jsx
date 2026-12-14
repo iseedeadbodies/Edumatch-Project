@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api/axios';
 import { useAuth } from '../auth/AuthContext';
 import NotificationTable from '../components/NotificationTable';
-import { ErrorBox, Loader, SuccessBox } from '../components/ui';
+import { ErrorBox, Hero, Loader, SuccessBox } from '../components/ui';
 
 function Notifications() {
   const { user } = useAuth();
@@ -19,7 +19,7 @@ function Notifications() {
 
   return (
     <div className="container">
-      <div className="page-head"><div><h1>Журнал уведомлений</h1><p>Что и когда отправлялось вам в Telegram, со статусом доставки</p></div></div>
+      <Hero title="🔔 Журнал уведомлений" subtitle="Что и когда отправлялось вам в Telegram, со статусом доставки" />
       {!user.telegram_linked && <div className="alert alert-info" style={{ marginBottom: 12 }}>Telegram не привязан — уведомления помечаются как пропущенные. <Link to="/profile">Привязать в профиле</Link></div>}
       <div className="stack">
         <ErrorBox error={error} />

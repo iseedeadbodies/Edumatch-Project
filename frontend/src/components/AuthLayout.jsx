@@ -4,7 +4,7 @@ function AuthLayout({ children }) {
     <div className="auth-split">
       <div className="auth-side">
         <div className="auth-side-inner">
-          <div style={{ fontSize: 64, marginBottom: 16 }}>🎓</div>
+          <img src="/favicon.svg" alt="" width="84" height="84" className="float" style={{ borderRadius: 22, boxShadow: '0 12px 40px rgba(0,0,0,.25)', marginBottom: 20 }} />
           <h1>EduMatch</h1>
           <p style={{ fontSize: 17, opacity: 0.9, marginTop: 12 }}>Умный подбор студенческих команд для проектов и хакатонов</p>
           <div className="features">

@@ -12,7 +12,15 @@ function Navbar() {
   return (
     <nav className={`nav ${open ? 'open' : ''}`}>
       <div className="nav-inner">
-        <Link to="/projects" className="nav-logo" onClick={close}>🎓 EduMatch</Link>
+        <Link to={token ? '/projects' : '/'} className="nav-logo" onClick={close}>
+          <img src="/favicon.svg" alt="" width="30" height="30" style={{ borderRadius: 8, boxShadow: '0 0 0 2px rgba(255,255,255,.25)' }} />EduMatch
+        </Link>
+        {!token && (
+          <div className="nav-guest">
+            <NavLink to="/login">Войти</NavLink>
+            <Link to="/register" className="btn btn-sm nav-cta">Регистрация</Link>
+          </div>
+        )}
         {token && (
           <>
             <button className="nav-burger" onClick={() => setOpen(!open)} aria-label="Меню">☰</button>

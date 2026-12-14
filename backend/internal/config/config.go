@@ -20,6 +20,7 @@ type Config struct {
 	JWTTTL         time.Duration
 	AllowedOrigins []string
 	MigrateOnStart bool
+	SeedOnEmpty    bool   // заполнить демо-данными, если в базе нет пользователей
 	PublicURL      string // адрес сайта для ссылок в Telegram
 
 	Limits   LimitsConfig
@@ -89,13 +90,14 @@ func Load() *Config {
 func FromEnv(get func(string) string) (*Config, error) {
 	r := reader{get: get}
 	cfg := &Config{
-		Port:           r.str("PORT", "8080"),
-		DatabaseURL:    r.str("DATABASE_URL", ""),
-		JWTSecret:      r.str("JWT_SECRET", ""),
-		JWTTTL:         r.hours("JWT_TTL_HOURS", 24),
-		AllowedOrigins: r.list("ALLOWED_ORIGINS", "http://localhost:5173"),
+		Port:        r.str("PORT", "8080"),
+		DatabaseURL: r.str("DATABASE_URL", ""),
+		JWTSecret:   r.str("JWT_SECRET", ""),
+		JWTTTL:      r.hours("JWT_TTL_HOURS", 24),
+		// ALLOWED_ORIGIN — имя переменной из первой версии проекта, оставлено для совместимости.
+		AllowedOrigins: r.list("ALLOWED_ORIGINS", r.str("ALLOWED_ORIGIN", "http://localhost:5173")),
 		MigrateOnStart: r.boolean("MIGRATE_ON_START", true),
-		PublicURL:      strings.TrimRight(r.str("PUBLIC_URL", "http://localhost:5173"), "/"),
+		SeedOnEmpty:    r.boolean("SEED_ON_EMPTY", true),
 		Limits: LimitsConfig{
 			ProjectsPageSize: r.integer("PROJECTS_PAGE_SIZE", 12),
 			UsersListLimit:   r.integer("USERS_LIST_LIMIT", 100),
@@ -134,6 +136,7 @@ func FromEnv(get func(string) string) (*Config, error) {
 	if r.err != nil {
 		return nil, r.err
 	}
+	cfg.PublicURL = strings.TrimRight(r.str("PUBLIC_URL", defaultPublicURL(cfg.AllowedOrigins)), "/")
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL не задан")
 	}
@@ -210,4 +213,14 @@ func (r *reader) list(key, def string) []string {
 		}
 	}
 	return out
+}
+
+// defaultPublicURL берёт адрес сайта из первого разрешённого origin, если PUBLIC_URL не задан.
+func defaultPublicURL(origins []string) string {
+	for _, o := range origins {
+		if o != "*" {
+			return o
+		}
+	}
+	return "http://localhost:5173"
 }

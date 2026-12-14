@@ -19,6 +19,7 @@ function Navbar() {
               <NavLink to="/projects">Проекты</NavLink>
               <NavLink to="/students">Студенты</NavLink>
               <NavLink to="/invitations">Приглашения</NavLink>
+              <NavLink to="/notifications">Уведомления</NavLink>
               <NavLink to="/profile">Профиль</NavLink>
               {user?.role === 'admin' && <NavLink to="/admin">Кураторская</NavLink>}
             </div>

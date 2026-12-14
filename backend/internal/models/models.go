@@ -26,8 +26,8 @@ type User struct {
 	NotificationsEnabled bool      `json:"notifications_enabled"`
 	CreatedAt            time.Time `json:"created_at"`
 
-	Skills    []UserSkill     `json:"skills,omitempty"`
-	Portfolio []PortfolioItem `json:"portfolio,omitempty"`
+	Skills    []UserSkill     `json:"skills"`
+	Portfolio []PortfolioItem `json:"portfolio"`
 }
 
 type Skill struct {
@@ -87,7 +87,7 @@ type Project struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 
 	Roles []ProjectRole `json:"roles"`
-	Team  []TeamMember  `json:"team,omitempty"`
+	Team  []TeamMember  `json:"team"`
 }
 
 type ProjectRole struct {
@@ -165,4 +165,38 @@ type PeerReview struct {
 	Score        int       `json:"score"`
 	Comment      string    `json:"comment"`
 	CreatedAt    time.Time `json:"created_at"`
+}
+
+// Уведомления.
+const (
+	NotificationPending = "pending"
+	NotificationSent    = "sent"
+	NotificationFailed  = "failed"
+	NotificationSkipped = "skipped"
+)
+
+// Button — inline-кнопка Telegram: текст и данные обратного вызова.
+type Button struct {
+	Text string `json:"text"`
+	Data string `json:"data"`
+}
+
+type Notification struct {
+	ID            int64      `json:"id"`
+	UserID        string     `json:"user_id"`
+	UserName      string     `json:"user_name,omitempty"`
+	Kind          string     `json:"kind"`
+	Text          string     `json:"text"`
+	Buttons       [][]Button `json:"buttons"`
+	Status        string     `json:"status"`
+	Attempts      int        `json:"attempts"`
+	LastError     string     `json:"last_error"`
+	NextAttemptAt time.Time  `json:"next_attempt_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	SentAt        *time.Time `json:"sent_at"`
+	DedupeKey     *string    `json:"-"`
+
+	// заполняются при выборке для отправки
+	ChatID               *int64 `json:"-"`
+	NotificationsEnabled bool   `json:"-"`
 }

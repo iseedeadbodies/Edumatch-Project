@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api/axios';
 import { useAuth } from '../auth/AuthContext';
+import NotificationTable from '../components/NotificationTable';
 import { ErrorBox, SuccessBox } from '../components/ui';
 import { EVIDENCE_LABELS, ROLE_LABELS } from '../lib/labels';
 
@@ -68,6 +69,26 @@ function Users({ onError, onNotice }) {
   );
 }
 
+function NotificationLog({ onError, onNotice }) {
+  const [items, setItems] = useState([]);
+  const [status, setStatus] = useState('');
+  const load = useCallback(() => api.get('/admin/notifications', { params: { status } }).then((r) => setItems(r.data.notifications)).catch((e) => onError(errorMessage(e))), [status, onError]);
+  useEffect(() => { load(); }, [load]);
+  const retry = async (n) => {
+    try { await api.post(`/notifications/${n.id}/retry`); onNotice('Уведомление поставлено в очередь'); load(); } catch (e) { onError(errorMessage(e)); }
+  };
+  return (
+    <div className="stack">
+      <div className="spread"><h2>Журнал уведомлений</h2>
+        <select style={{ maxWidth: 200 }} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">Все</option><option value="pending">В очереди</option><option value="sent">Доставлено</option><option value="failed">Ошибка</option><option value="skipped">Пропущено</option>
+        </select>
+      </div>
+      <NotificationTable items={items} onRetry={retry} showUser />
+    </div>
+  );
+}
+
 function Admin() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -81,6 +102,7 @@ function Admin() {
         <SuccessBox text={notice} />
         <Verifications onError={onError} onNotice={onNotice} />
         <Users onError={onError} onNotice={onNotice} />
+        <NotificationLog onError={onError} onNotice={onNotice} />
       </div>
     </div>
   );

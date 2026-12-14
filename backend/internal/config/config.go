@@ -20,6 +20,7 @@ type Config struct {
 	JWTTTL         time.Duration
 	AllowedOrigins []string
 	MigrateOnStart bool
+	PublicURL      string // адрес сайта для ссылок в Telegram
 
 	Limits   LimitsConfig
 	Matching MatchingConfig
@@ -94,6 +95,7 @@ func FromEnv(get func(string) string) (*Config, error) {
 		JWTTTL:         r.hours("JWT_TTL_HOURS", 24),
 		AllowedOrigins: r.list("ALLOWED_ORIGINS", "http://localhost:5173"),
 		MigrateOnStart: r.boolean("MIGRATE_ON_START", true),
+		PublicURL:      strings.TrimRight(r.str("PUBLIC_URL", "http://localhost:5173"), "/"),
 		Limits: LimitsConfig{
 			ProjectsPageSize: r.integer("PROJECTS_PAGE_SIZE", 12),
 			UsersListLimit:   r.integer("USERS_LIST_LIMIT", 100),

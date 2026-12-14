@@ -19,6 +19,7 @@ import (
 	"github.com/edumatch/backend/internal/models"
 	"github.com/edumatch/backend/internal/repositories"
 	"github.com/edumatch/backend/internal/services"
+	"github.com/edumatch/backend/internal/telegram"
 	"github.com/edumatch/backend/migrations"
 	"github.com/gin-gonic/gin"
 )
@@ -48,6 +49,7 @@ func main() {
 	messageRepo := repositories.NewMessageRepository(pool)
 	invitationRepo := repositories.NewInvitationRepository(pool)
 	reviewRepo := repositories.NewReviewRepository(pool)
+	notificationRepo := repositories.NewNotificationRepository(pool)
 
 	// бизнес-логика
 	authSvc := services.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTTTL)
@@ -56,7 +58,24 @@ func main() {
 	matchingSvc := services.NewMatchingService(projectSvc, userRepo, userRepo, invitationRepo, cfg.Matching)
 	invitationSvc := services.NewInvitationService(invitationRepo, projectRepo, teamRepo, userRepo)
 	reviewSvc := services.NewReviewService(reviewRepo, projectSvc, userRepo, cfg.Review, cfg.Matching.MaxLevel)
+	notificationSvc := services.NewNotificationService(notificationRepo, teamRepo)
+	linkSvc := services.NewTelegramLinkService(notificationRepo, userRepo, userRepo, cfg.Telegram)
 	projectSvc.Subscribe(invitationSvc)
+	projectSvc.Subscribe(notificationSvc)
+	invitationSvc.SetNotifier(notificationSvc)
+
+	// фоновые задачи: Telegram-бот, отправка уведомлений, напоминания по расписанию
+	var sender services.MessageSender
+	if cfg.Telegram.Enabled() {
+		tg := telegram.NewClient(cfg.Telegram.APIBaseURL, cfg.Telegram.BotToken, cfg.Telegram.PollTimeout)
+		sender = tg
+		bot := telegram.NewBot(tg, linkSvc, userRepo, invitationSvc, projectSvc, cfg.PublicURL, cfg.Telegram.PollTimeout)
+		go bot.Run(ctx)
+	} else {
+		log.Println("TELEGRAM_BOT_TOKEN не задан: бот выключен, уведомления будут помечаться как пропущенные")
+	}
+	go services.NewDispatcher(notificationRepo, sender, cfg.Notify).Run(ctx)
+	go services.NewReminderService(notificationSvc, projectRepo, teamRepo, invitationRepo, cfg.Notify).Run(ctx)
 
 	// HTTP
 	authH := handlers.NewAuthHandler(authSvc)
@@ -64,11 +83,12 @@ func main() {
 	adminH := handlers.NewAdminHandler(userSvc)
 	projectH := handlers.NewProjectHandler(projectSvc, cfg.Limits.ProjectsPageSize)
 	teamH := handlers.NewTeamHandler(matchingSvc, invitationSvc, reviewSvc)
+	notificationH := handlers.NewNotificationHandler(notificationSvc, linkSvc)
 	chatH := handlers.NewChatHandler(messageRepo, teamRepo, cfg.JWTSecret, cfg.Limits.ChatHistoryLimit, cfg.Limits.ChatMaxLength)
 
 	httpx.UseJSONFieldNames()
 	router := gin.Default()
-	router.Use(middleware.CORS(cfg.AllowedOrigins), middleware.UUIDParams("skillId"))
+	router.Use(middleware.CORS(cfg.AllowedOrigins), middleware.UUIDParams("skillId", "notificationId"))
 	router.GET("/health", func(c *gin.Context) {
 		if err := pool.Ping(c.Request.Context()); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "db unavailable"})
@@ -123,7 +143,13 @@ func main() {
 	authed.POST("/invitations/:invId/decline", teamH.Respond(domain.ActionDecline))
 	authed.POST("/invitations/:invId/cancel", teamH.Respond(domain.ActionCancel))
 
+	authed.POST("/telegram/link", notificationH.CreateLink)
+	authed.DELETE("/telegram/link", notificationH.Unlink)
+	authed.GET("/notifications/me", notificationH.Mine)
+	authed.POST("/notifications/:notificationId/retry", notificationH.Retry)
+
 	admin := authed.Group("/admin", adminOnly)
+	admin.GET("/notifications", notificationH.All)
 	admin.GET("/users", adminH.Users)
 	admin.PUT("/users/:id/role", adminH.ChangeRole)
 	admin.GET("/skill-verifications", adminH.PendingVerifications)

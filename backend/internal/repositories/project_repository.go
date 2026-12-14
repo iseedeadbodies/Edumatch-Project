@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/edumatch/backend/internal/models"
 	"github.com/jackc/pgx/v5"
@@ -258,4 +259,23 @@ func (r *ProjectRepository) DeleteRole(ctx context.Context, projectID, roleID st
 		return ErrNotFound
 	}
 	return err
+}
+
+// WithDeadlineBetween — активные проекты, дедлайн которых попадает в интервал (для напоминаний).
+func (r *ProjectRepository) WithDeadlineBetween(ctx context.Context, from, to time.Time) ([]models.Project, error) {
+	rows, err := r.db.Query(ctx, `SELECT `+projectColumns+` FROM projects p JOIN users o ON o.id = p.owner_id
+		WHERE p.status IN ('recruiting', 'in_progress') AND p.deadline >= $1::date AND p.deadline <= $2::date`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Project
+	for rows.Next() {
+		p, err := scanProject(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	return orEmpty(out), rows.Err()
 }
